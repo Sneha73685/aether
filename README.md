@@ -1,17 +1,20 @@
 # Aether
 
-A browser-native GPU particle engine you manipulate with your bare hands.
+A browser-native real-time graphics and simulation engine you manipulate with your bare hands.
 
-Aether renders large-scale particle systems in WebGL and drives them with real-time hand
-tracking from a webcam — no controllers, no markers. The goal is a system that feels like
-interacting with invisible matter: attract it, repel it, spin it into a vortex, grab it.
+Aether runs GPU-accelerated simulations in WebGL and drives them with real-time hand tracking
+from a webcam — no controllers, no markers. Particles are the first simulation module built on
+top of the engine; fluid, smoke, galaxy, aurora, and boids-style modules follow the same
+pattern. The goal is a system that feels like interacting with invisible matter: attract it,
+repel it, spin it into a vortex, grab it.
 
 This is a production-grade engineering project, not a demo. It is built and documented as a
 long-lived open-source system: strict typing, modular architecture, tested behavior, and a CI
 pipeline that gates every change.
 
-> **Status:** Phase 1 — Foundation. The render pipeline is live; particle simulation, hand
-> tracking, and GPU compute land in the phases below.
+> **Status:** Phase 2 — Simulation Core. A framework-agnostic simulation engine (fixed-timestep
+> clock, lifecycle, modular forces) is live, running a CPU particle simulation as its first
+> module. Hand tracking and GPU compute land in the phases below.
 
 ## Tech stack
 
@@ -35,9 +38,9 @@ npm install
 npm run dev
 ```
 
-Open the printed local URL. You should see a slowly rotating wireframe icosahedron — the
-placeholder object that proves the render loop (camera, lighting, per-frame updates) works
-before any real simulation code exists. Drag to orbit.
+Open the printed local URL. You should see a few hundred particles falling under gravity and
+drag, recycling through the top of the scene once they pass the floor — the first module
+running on the simulation engine. Drag to orbit.
 
 ## Scripts
 
@@ -61,7 +64,8 @@ A pre-commit hook runs `lint-staged` (ESLint + Prettier on staged files); a pre-
 ## Roadmap
 
 - [x] **Phase 1 — Foundation**: tooling, architecture, CI, initial scene
-- [ ] **Phase 2 — Particle Engine**: CPU simulation, renderer, update loop, force system
+- [x] **Phase 2 — Simulation Core**: engine lifecycle, fixed-timestep loop, modular forces,
+      CPU particle simulation as the first module
 - [ ] **Phase 3 — Hand Tracking**: MediaPipe integration, landmark detection, coordinate mapping
 - [ ] **Phase 4 — Interaction**: attraction, repulsion, vortex, pinch, grab
 - [ ] **Phase 5 — GPU Compute**: CPU → GPU simulation, scaling to 1M+ particles

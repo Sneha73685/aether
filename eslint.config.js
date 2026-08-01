@@ -34,7 +34,21 @@ export default tseslint.config(
         { prefer: 'type-imports', fixStyle: 'inline-type-imports' },
       ],
       '@typescript-eslint/restrict-template-expressions': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      // `expect(() => fn()).toThrow()` is the standard Vitest idiom and is
+      // not actually confusing — only flag void expressions in genuinely
+      // ambiguous positions (ternaries, etc).
+      '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    // `expect(obj.method).toHaveBeenCalled()` extracts an unbound method
+    // reference by design — the rule's `this`-loss concern doesn't apply
+    // to spy assertions. Standard exception for test files.
+    files: ['**/*.test.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/unbound-method': 'off',
     },
   },
   prettier,

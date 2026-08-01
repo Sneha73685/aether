@@ -1,10 +1,15 @@
 import { AetherCanvas } from '../scene/AetherCanvas'
-import { PlaceholderMatter } from '../scene/PlaceholderMatter'
+import { SimulationEngineProvider } from '../engine/react/SimulationEngineProvider'
+import { EngineStepper } from '../engine/react/EngineStepper'
+import { ParticleSimulationView } from '../simulations/particles/ParticleSimulationView'
 
 export function App() {
   return (
     <AetherCanvas>
-      <PlaceholderMatter />
+      <SimulationEngineProvider>
+        <EngineStepper />
+        <ParticleSimulationView />
+      </SimulationEngineProvider>
     </AetherCanvas>
   )
 }
