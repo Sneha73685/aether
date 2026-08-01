@@ -78,6 +78,10 @@ export class ParticleSimulation implements Simulation {
     // this is the seam Phase 5 uses.
   }
 
+  getDebugSummary(): Readonly<Record<string, string | number>> {
+    return { particleCount: this.particleBuffers.count }
+  }
+
   updateConfig(patch: ReconfigurablePatch): void {
     const countChanged = patch.count !== undefined && patch.count !== this.config.count
     this.config = { ...this.config, ...patch }

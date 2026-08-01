@@ -33,4 +33,10 @@ export interface Simulation {
   /** Called once by the engine when the simulation is unregistered. Release
    * any resources acquired in `init` (GPU buffers/textures, workers, ...). */
   dispose(): void
+  /** Optional, module-defined key/value readout for debug tooling (e.g. a
+   * particle count). Purely for introspection — the engine only forwards
+   * it verbatim via `getStats()`; nothing reads or interprets these
+   * values internally, so each module is free to expose whatever is
+   * meaningful for it. */
+  getDebugSummary?(): Readonly<Record<string, string | number>>
 }

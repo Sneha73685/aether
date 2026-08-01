@@ -12,9 +12,11 @@ This is a production-grade engineering project, not a demo. It is built and docu
 long-lived open-source system: strict typing, modular architecture, tested behavior, and a CI
 pipeline that gates every change.
 
-> **Status:** Phase 2 — Simulation Core. A framework-agnostic simulation engine (fixed-timestep
-> clock, lifecycle, modular forces) is live, running a CPU particle simulation as its first
-> module. Hand tracking and GPU compute land in the phases below.
+> **Status:** Phase 3 — Human Input System, polished. A provider-agnostic input subsystem is
+> live, with MediaPipe Hands as its first implementation. An open, tracked hand attracts
+> particles in the existing simulation. A recent pass hardened bundle size, detection scheduling,
+> device compatibility, and visual consistency, and added a debug overlay. GPU compute and richer
+> gestures land in the phases below.
 
 ## Tech stack
 
@@ -38,9 +40,16 @@ npm install
 npm run dev
 ```
 
-Open the printed local URL. You should see a few hundred particles falling under gravity and
-drag, recycling through the top of the scene once they pass the floor — the first module
-running on the simulation engine. Drag to orbit.
+Open the printed local URL and allow camera access when prompted. You should see a few hundred
+particles falling under gravity and drag, recycling through the top of the scene once they pass
+the floor. Hold a hand up in view of your webcam — the tracked landmarks appear as a small
+skeleton, and the particles smoothly drift toward your palm. Drag to orbit the camera.
+
+No camera? The particles still fall and recycle on their own — hand tracking degrades to "no
+attractor," not a crash.
+
+Press **`d`** to toggle a small debug overlay showing FPS, simulation elapsed time, particle
+count, and hand-tracking status.
 
 ## Scripts
 
@@ -66,8 +75,9 @@ A pre-commit hook runs `lint-staged` (ESLint + Prettier on staged files); a pre-
 - [x] **Phase 1 — Foundation**: tooling, architecture, CI, initial scene
 - [x] **Phase 2 — Simulation Core**: engine lifecycle, fixed-timestep loop, modular forces,
       CPU particle simulation as the first module
-- [ ] **Phase 3 — Hand Tracking**: MediaPipe integration, landmark detection, coordinate mapping
-- [ ] **Phase 4 — Interaction**: attraction, repulsion, vortex, pinch, grab
+- [x] **Phase 3 — Human Input System**: provider-agnostic input abstraction, MediaPipe Hands as
+      its first implementation, landmark visualization, hand-driven particle attraction
+- [ ] **Phase 4 — Interaction**: gesture classification (pinch, grab), repulsion, vortex
 - [ ] **Phase 5 — GPU Compute**: CPU → GPU simulation, scaling to 1M+ particles
 - [ ] **Phase 6 — Rendering**: bloom, tone mapping, HDR, motion blur, FXAA
 - [ ] **Phase 7 — Physics Behaviours**: galaxy, fluid, smoke, electric, magnetic, gravity, boids

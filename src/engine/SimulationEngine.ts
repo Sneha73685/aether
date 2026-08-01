@@ -11,6 +11,9 @@ export interface SimulationStepStats {
   /** Wall-clock time the simulation's last `step()` call took, in
    * milliseconds. Feeds Phase 8's performance monitor. */
   readonly lastStepMs: number
+  /** Whatever the simulation's own `getDebugSummary()` returned, verbatim.
+   * Absent if the module doesn't implement it. */
+  readonly debugSummary?: Readonly<Record<string, string | number>>
 }
 
 export interface EngineStats {
@@ -18,7 +21,18 @@ export interface EngineStats {
   readonly elapsedSeconds: number
   readonly frame: number
   readonly simulations: readonly SimulationStepStats[]
+  /** Smoothed render frame rate — how often `step()` is actually being
+   * called, not the simulation's fixed step rate (those two differ:
+   * a 144Hz display still steps a 60Hz-fixed-timestep simulation at
+   * 60Hz). 0 until at least one frame has been observed. */
+  readonly fps: number
 }
+
+/** Exponential-smoothing factor for the FPS estimate: low enough that a
+ * single slow frame (a GC pause, a dropped frame) doesn't make the
+ * displayed number visibly jump, since this feeds a debug readout meant
+ * to convey a trend, not instantaneous per-frame timing. */
+const FPS_SMOOTHING_FACTOR = 0.1
 
 export interface EngineEvents {
   'simulation:registered': { id: string }
@@ -50,6 +64,7 @@ export class SimulationEngine {
   private readonly simulations = new Map<string, Simulation>()
   private readonly lastStepMs = new Map<string, number>()
   private running = true
+  private fps = 0
 
   constructor(config: EngineConfig = {}) {
     this.clock = new SimulationClock(config.clock)
@@ -75,6 +90,12 @@ export class SimulationEngine {
 
   /** Advance the simulation by one rendered frame's worth of real time. */
   step(frameDeltaSeconds: number): void {
+    // Tracked ahead of the running check: this measures the render frame
+    // rate (how often step() is being called at all), which is still
+    // meaningful while paused — a debug overlay showing "60fps, paused"
+    // is more informative than one that goes silent.
+    this.updateFps(frameDeltaSeconds)
+
     if (!this.running) return
 
     const subSteps = this.clock.beginFrame(frameDeltaSeconds)
@@ -128,11 +149,20 @@ export class SimulationEngine {
       isRunning: this.running,
       elapsedSeconds: this.clock.elapsedSeconds,
       frame: this.clock.frameCount,
-      simulations: Array.from(this.simulations.keys()).map((id) => ({
+      simulations: Array.from(this.simulations.entries()).map(([id, simulation]) => ({
         id,
         lastStepMs: this.lastStepMs.get(id) ?? 0,
+        debugSummary: simulation.getDebugSummary?.(),
       })),
+      fps: this.fps,
     }
+  }
+
+  private updateFps(frameDeltaSeconds: number): void {
+    if (frameDeltaSeconds <= 0) return
+    const instantaneous = 1 / frameDeltaSeconds
+    this.fps =
+      this.fps === 0 ? instantaneous : this.fps + (instantaneous - this.fps) * FPS_SMOOTHING_FACTOR
   }
 
   on<K extends keyof EngineEvents>(

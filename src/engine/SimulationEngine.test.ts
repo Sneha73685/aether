@@ -136,6 +136,34 @@ describe('SimulationEngine', () => {
     expect(stats.frame).toBe(1)
   })
 
+  it('reports fps as 0 before any frame has been observed', () => {
+    const engine = new SimulationEngine()
+    expect(engine.getStats().fps).toBe(0)
+  })
+
+  it('estimates fps from the frame delta passed to step()', () => {
+    const engine = new SimulationEngine()
+    engine.step(1 / 60) // exactly 60fps-worth of real time
+    // First observation is taken as-is, no smoothing lag yet.
+    expect(engine.getStats().fps).toBeCloseTo(60, 0)
+  })
+
+  it('smooths fps rather than jumping straight to a new instantaneous value', () => {
+    const engine = new SimulationEngine()
+    engine.step(1 / 60) // ~60fps
+    engine.step(1 / 30) // a single slow frame, ~30fps instantaneously
+    const fps = engine.getStats().fps
+    expect(fps).toBeLessThan(60)
+    expect(fps).toBeGreaterThan(30)
+  })
+
+  it('keeps updating fps even while paused', () => {
+    const engine = new SimulationEngine()
+    engine.pause()
+    engine.step(1 / 60)
+    expect(engine.getStats().fps).toBeCloseTo(60, 0)
+  })
+
   it('disposes all simulations and clears listeners on dispose', () => {
     const engine = new SimulationEngine()
     const sim = createFakeSimulation('a')
