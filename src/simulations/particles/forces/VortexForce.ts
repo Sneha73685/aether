@@ -52,22 +52,34 @@ export class VortexForce implements Force<ParticleBuffers> {
   tangentialStrength: number
   inwardStrength: number
   softening: number
-  private readonly axis: Vector3Tuple
+  private readonly axisValue: Vector3Tuple
   private readonly targetRef: ReadableRef<Vector3Tuple | null>
 
   constructor(config: VortexForceConfig) {
     this.targetRef = config.targetRef
-    this.axis = normalize(config.axis ?? [0, 1, 0])
+    this.axisValue = normalize(config.axis ?? [0, 1, 0])
     this.tangentialStrength = config.tangentialStrength ?? 4
     this.inwardStrength = config.inwardStrength ?? 1.5
     this.softening = config.softening ?? 0.5
+  }
+
+  /** See AttractorForce.target for why this exists. */
+  get target(): Vector3Tuple | null {
+    return this.targetRef.current
+  }
+
+  /** Normalized once in the constructor and never reassigned — safe for a
+   * GPU-backed simulation to read once (e.g. when it first looks this
+   * force up), not every step like target/strength/damping. */
+  get axis(): Vector3Tuple {
+    return this.axisValue
   }
 
   apply(buffers: ParticleBuffers, _dt: number): void {
     const target = this.targetRef.current
     if (!target) return
 
-    const [ax, ay, az] = this.axis
+    const [ax, ay, az] = this.axisValue
     const [tx, ty, tz] = target
 
     for (let i = 0; i < buffers.count; i++) {

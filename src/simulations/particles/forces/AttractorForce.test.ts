@@ -10,6 +10,15 @@ function ref(value: Vector3Tuple | null): ReadableRef<Vector3Tuple | null> {
 }
 
 describe('AttractorForce', () => {
+  it('exposes the live target via a public getter, for a GPU backend to read', () => {
+    const targetRef: { current: Vector3Tuple | null } = { current: null }
+    const force = new AttractorForce({ targetRef })
+    expect(force.target).toBeNull()
+
+    targetRef.current = [1, 2, 3]
+    expect(force.target).toEqual([1, 2, 3])
+  })
+
   it('does nothing when the target ref is null', () => {
     const buffers = createParticleBuffers(1)
     const force = new AttractorForce({ targetRef: ref(null) })

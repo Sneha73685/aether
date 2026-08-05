@@ -2,34 +2,80 @@
 
 A browser-native real-time graphics and simulation engine you manipulate with your bare hands.
 
+## What is Aether
+
 Aether runs GPU-accelerated simulations in WebGL and drives them with real-time hand tracking
-from a webcam — no controllers, no markers. Particles are the first simulation module built on
-top of the engine; fluid, smoke, galaxy, aurora, and boids-style modules follow the same
-pattern. The goal is a system that feels like interacting with invisible matter: attract it,
-repel it, spin it into a vortex, grab it.
+from a webcam — no controllers, no markers, no external sensors. Particles are the first
+simulation module built on top of the engine; fluid, smoke, galaxy, and boids-style modules are
+meant to follow the same pattern. The goal is a system that feels like interacting with invisible
+matter: attract it, repel it, spin it into a vortex, grab it.
 
-This is a production-grade engineering project, not a demo. It is built and documented as a
-long-lived open-source system: strict typing, modular architecture, tested behavior, and a CI
-pipeline that gates every change.
+## Why it exists
 
-> **Status:** Phase 5 — Gesture Intelligence, plus a rendering pass. Aether recognizes five hand
-> gestures (open hand, closed fist, pinch, point, swipe) and routes each through the existing
-> interaction system — gesture recognition never bypasses it. Six interactions ship today:
-> attract, repel, vortex, grab, shockwave, and a focused directional force, switchable by gesture
-> or by keyboard (`1`-`6`). Particles render through a custom glow shader with bloom and filmic
-> tone mapping (the bloom/tone-mapping slice of Phase 6, taken out of order — see
-> `ARCHITECTURE.md`). GPU compute lands in the phase below.
+Real-time hand tracking and real-time particle simulation are each well-trodden ground on their
+own; the interesting, less-explored part is treating a tracked hand as a first-class input
+device — on equal footing with a mouse or gamepad — for a physics-driven graphics engine, with
+neither side bolted onto the other as an afterthought. Aether is built to prove that's possible
+without compromising either half: the simulation core has no idea a camera exists, the tracking
+system has no idea particles exist, and the one place they connect is a deliberately small,
+inspectable seam.
+
+It's also built as a long-lived reference, not a weekend demo — strict typing, a tested
+`Simulation`/`Interaction`/`HumanInputProvider` architecture, and documentation that explains _why_
+each structural choice was made, not just what the code does. See [`docs/`](./docs/README.md) and
+[`docs/decisions/`](./docs/decisions/README.md) for that reasoning in depth.
+
+> **Status:** Gesture recognition, a rendering pass, and a GPU simulation backend all ship today,
+> alongside the original CPU simulation and six interaction modes. See
+> [Feature status](#feature-status) below and [`ROADMAP.md`](./ROADMAP.md) for what's next.
+
+## Screenshots
+
+_Screenshots and a short demo GIF are pending — this project has been developed without a display
+to capture them from. Contributions welcome; see [`CONTRIBUTING.md`](./CONTRIBUTING.md)._
+
+## Feature status
+
+| Feature                       | Status  | Notes                                                                                                   |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| CPU particle simulation       | Done    | The original backend — a `Float32Array`-based `Simulation` implementation                               |
+| GPU particle simulation       | Done    | `GPUComputationRenderer`-backed; runtime-selectable, graceful CPU fallback                              |
+| Hand tracking (MediaPipe)     | Done    | Provider-agnostic — a future pose/face/XR source can implement the same interface                       |
+| Gesture recognition           | Done    | Open hand, closed fist, pinch, point, swipe                                                             |
+| Interactions                  | Done    | Attract, repel, vortex, grab, shockwave, focus — one active at a time                                   |
+| Custom particle shader        | Done    | Soft glow, velocity-driven size/color, additive blending                                                |
+| Bloom & tone mapping          | Done    | `@react-three/postprocessing` bloom, ACES filmic tone mapping                                           |
+| Debug overlay                 | Done    | FPS, step time, active backend, hand status, gesture, active interaction                                |
+| Real hardware benchmarks      | Pending | This project has no GPU/browser to measure with — see [`docs/benchmarks/`](./docs/benchmarks/README.md) |
+| HDR / motion blur / FXAA      | Planned | See [`docs/rendering/`](./docs/rendering/README.md)                                                     |
+| Multi-hand gestures           | Planned | `HandFrame` currently tracks one hand                                                                   |
+| Additional simulation modules | Planned | Fluid, smoke, galaxy, boids — same `Simulation` pattern as particles                                    |
+
+## Architecture overview
+
+Five subsystems, each deliberately unaware of the others' internals except through one small,
+named seam:
+
+```
+Human input (input/) → Interaction layer (interactions/, gestures/) → Simulation (engine/, simulations/) → Renderer
+```
+
+`SimulationEngine` runs a fixed-timestep loop over registered `Simulation` modules;
+`HumanInputProvider` is a generic tracking interface with MediaPipe Hands as its first
+implementation; `InteractionManager` is the one layer allowed to know about both tracked input
+and simulation output. See [`docs/architecture/`](./docs/architecture/README.md) for the full map
+and [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the complete engineering narrative behind it.
 
 ## Tech stack
 
-| Layer          | Choice                                                                      |
-| -------------- | --------------------------------------------------------------------------- |
-| UI shell       | React 19, TypeScript, Vite                                                  |
-| 3D rendering   | Three.js, React Three Fiber, @react-three/drei, @react-three/postprocessing |
-| Hand tracking  | MediaPipe Hands                                                             |
-| GPU simulation | GLSL (compute-via-render targets, later WebGPU compute)                     |
-| Quality gates  | ESLint (typed), Prettier, Husky, lint-staged, Vitest                        |
-| CI             | GitHub Actions                                                              |
+| Layer          | Choice                                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| UI shell       | React 19, TypeScript, Vite                                                                                                          |
+| 3D rendering   | Three.js, React Three Fiber, @react-three/drei, @react-three/postprocessing                                                         |
+| Hand tracking  | MediaPipe Hands                                                                                                                     |
+| GPU simulation | GLSL compute shaders via `THREE.GPUComputationRenderer` (render-target ping-pong, no new dependency; WebGPU compute is future work) |
+| Quality gates  | ESLint (typed), Prettier, Husky, lint-staged, Vitest                                                                                |
+| CI             | GitHub Actions                                                                                                                      |
 
 See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for how these fit together and why.
 
@@ -66,7 +112,30 @@ No camera? The particles still fall and recycle on their own — hand tracking d
 active interaction," not a crash.
 
 Press **`d`** to toggle a small debug overlay showing FPS, simulation elapsed time, particle
-count, hand-tracking status, the recognized gesture, and the currently active interaction.
+count, per-frame step cost and active backend (CPU/GPU), hand-tracking status, the recognized
+gesture, and the currently active interaction.
+
+## Backend & benchmarking
+
+The particle simulation runs on one of two interchangeable backends, both implementing the same
+`Simulation` interface — CPU (always available) and GPU (`GPUComputationRenderer`-backed, no new
+dependency). Choose one, and the particle count, via URL query params:
+
+```
+http://localhost:5173/?backend=gpu&count=250000
+```
+
+| Param      | Values               | Default | Effect                                                                    |
+| ---------- | -------------------- | ------- | ------------------------------------------------------------------------- |
+| `?backend` | `cpu`, `gpu`, `auto` | `auto`  | `auto` uses GPU if the browser supports it, falling back to CPU otherwise |
+| `?count`   | any positive integer | `500`   | overrides the particle count                                              |
+
+If a `gpu` request can't actually run, Aether falls back to CPU automatically and logs a console
+warning — the debug overlay's `(backend)` readout confirms which one is actually active.
+
+Full benchmark methodology, current performance characteristics, known bottlenecks, and a results
+table (unfilled — this project has no GPU to measure with) live in
+[`docs/benchmarks/`](./docs/benchmarks/README.md).
 
 ## Scripts
 
@@ -89,24 +158,25 @@ A pre-commit hook runs `lint-staged` (ESLint + Prettier on staged files); a pre-
 
 ## Roadmap
 
-- [x] **Phase 1 — Foundation**: tooling, architecture, CI, initial scene
-- [x] **Phase 2 — Simulation Core**: engine lifecycle, fixed-timestep loop, modular forces,
-      CPU particle simulation as the first module
-- [x] **Phase 3 — Human Input System**: provider-agnostic input abstraction, MediaPipe Hands as
-      its first implementation, landmark visualization, hand-driven particle attraction
-- [x] **v0.4 — Interaction System**: generic `InteractionManager`, attract/repel/vortex as
-      independent runtime-switchable interactions, debug overlay shows the active one
-- [x] **Phase 4 — Gesture Classification**: open hand/closed fist/pinch/point/swipe recognition,
-      three new interactions (grab, shockwave, focus), all routed through the existing
-      `InteractionManager` — no bypass, no architecture changes
-- [ ] **Phase 5 — GPU Compute**: CPU → GPU simulation, scaling to 1M+ particles
-- [ ] **Phase 6 — Rendering**: ~~bloom~~, ~~tone mapping~~ (done, taken out of order — custom
-      particle shader, additive glow, `@react-three/postprocessing` bloom pass, ACES filmic tone
-      mapping), HDR, motion blur, FXAA remain
-- [ ] **Phase 7 — Physics Behaviours**: galaxy, fluid, smoke, electric, magnetic, gravity, boids
-- [ ] **Phase 8 — Polish**: landing page, controls, debug overlay, performance monitor, deployment
+Eight phases, five done, three ahead. See [`ROADMAP.md`](./ROADMAP.md) for the current, canonical
+list with links into the detail behind each item.
 
-Each phase is completed, verified, and documented before the next begins.
+## Documentation
+
+- [`docs/`](./docs/README.md) — topic guides: architecture, input, interactions, rendering, GPU
+  backend, benchmarks
+- [`docs/decisions/`](./docs/decisions/README.md) — Architecture Decision Records, one per major
+  structural choice
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — the full, phase-by-phase engineering narrative
+- [`ROADMAP.md`](./ROADMAP.md) — what's done, what's next
+- [`CHANGELOG.md`](./CHANGELOG.md) — notable changes
+
+## Contributing
+
+Bug reports, feature proposals, and pull requests are welcome — see
+[`CONTRIBUTING.md`](./CONTRIBUTING.md) for setup, verification, and code standards, and
+[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) for how we expect people to treat each other here.
+Security issues should go through [`SECURITY.md`](./SECURITY.md) instead of a public issue.
 
 ## License
 

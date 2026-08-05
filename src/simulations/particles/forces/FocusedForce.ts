@@ -55,6 +55,16 @@ export class FocusedForce implements Force<ParticleBuffers> {
     this.maxRange = config.maxRange ?? DEFAULT_MAX_RANGE
   }
 
+  /** See AttractorForce.target for why this exists. */
+  get origin(): Vector3Tuple | null {
+    return this.originRef.current
+  }
+
+  /** See AttractorForce.target for why this exists. */
+  get direction(): Vector3Tuple | null {
+    return this.directionRef.current
+  }
+
   apply(buffers: ParticleBuffers, _dt: number): void {
     const origin = this.originRef.current
     const direction = this.directionRef.current

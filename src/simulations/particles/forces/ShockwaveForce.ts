@@ -17,6 +17,19 @@ const DEFAULT_STRENGTH = 30
 const DEFAULT_DURATION_SECONDS = 0.6
 const DEFAULT_SOFTENING = 0.3
 
+/** Current pulse state, as read by a GPU-backed simulation building shader
+ * uniforms — see `ShockwaveForce.describeForGpu`. `origin`/`remainingFraction`
+ * are meaningless when `active` is false; always present (rather than
+ * optional) so the shader-uniform-building code never has to branch on
+ * their presence, only on `active`. */
+export interface ShockwaveGpuState {
+  active: boolean
+  origin: Vector3Tuple
+  remainingFraction: number
+  strength: number
+  softening: number
+}
+
 /**
  * Unlike every other force in this codebase, Shockwave isn't driven by a
  * continuously-read target — it's an *event*. A swipe is a momentary
@@ -66,14 +79,48 @@ export class ShockwaveForce implements Force<ParticleBuffers> {
     return this.origin !== null
   }
 
-  apply(buffers: ParticleBuffers, dt: number): void {
+  /** Advances the decay clock by `dt` and clears `origin` once the pulse's
+   * duration has elapsed. Shared by `apply()` (CPU: advance, then push
+   * particles in the same call) and `describeForGpu()` (GPU: advance,
+   * then hand off the resulting state as uniforms instead of pushing
+   * anything directly) — exactly one of those two ever runs per engine
+   * step for a given instance, so the clock never double-advances. */
+  private advance(dt: number): void {
     if (!this.origin) return
-
     this.elapsedSincePulse += dt
     if (this.elapsedSincePulse >= this.durationSeconds) {
       this.origin = null
-      return
     }
+  }
+
+  /** GPU-backed simulations can't call `apply()` — it mutates CPU-resident
+   * typed arrays directly — so this is the equivalent read for building
+   * shader uniforms: advances the same clock `apply()` would, then
+   * returns the current pulse state. */
+  describeForGpu(dt: number): ShockwaveGpuState {
+    this.advance(dt)
+    if (!this.origin) {
+      return {
+        active: false,
+        origin: [0, 0, 0],
+        remainingFraction: 0,
+        strength: this.strength,
+        softening: this.softening,
+      }
+    }
+    const remainingFraction = 1 - this.elapsedSincePulse / this.durationSeconds
+    return {
+      active: true,
+      origin: this.origin,
+      remainingFraction,
+      strength: this.strength,
+      softening: this.softening,
+    }
+  }
+
+  apply(buffers: ParticleBuffers, dt: number): void {
+    this.advance(dt)
+    if (!this.origin) return
 
     const remainingFraction = 1 - this.elapsedSincePulse / this.durationSeconds
     const [ox, oy, oz] = this.origin

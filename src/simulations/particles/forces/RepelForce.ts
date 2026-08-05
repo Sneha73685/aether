@@ -43,6 +43,11 @@ export class RepelForce implements Force<ParticleBuffers> {
     this.softening = config.softening ?? 0.3
   }
 
+  /** See AttractorForce.target for why this exists. */
+  get target(): Vector3Tuple | null {
+    return this.targetRef.current
+  }
+
   apply(buffers: ParticleBuffers, _dt: number): void {
     const target = this.targetRef.current
     if (!target) return

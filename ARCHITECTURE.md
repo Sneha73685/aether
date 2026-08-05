@@ -43,15 +43,24 @@ interactions (Grab, Shockwave, Focused Force) were added using the established
 `Interaction`/`Force` pattern, not a new one. See
 [Gesture recognition (Phase 5)](#gesture-recognition-phase-5) below.
 
-**Numbering note:** "Phase 5" is the label this unit of work was requested under. The roadmap in
-`README.md` had separately reserved "Phase 4" for gesture classification and "Phase 5" for GPU
-compute — what's built here _is_ that Phase 4 work (README's checklist is updated accordingly).
-GPU compute remains upcoming and unrenumbered; the two "Phase 5" labels refer to different
-things and aren't meant to be reconciled into one sequence.
+**Numbering note:** "Phase 5" is the label this unit of work (gesture classification) was
+requested under. `ROADMAP.md` had separately reserved "Phase 4" for gesture classification and
+"Phase 5" for GPU compute — what's built in this section _is_ that Phase 4 work. GPU compute was
+later built under the same "Phase 5" label it was originally reserved under (see
+[GPU particle backend](#gpu-particle-backend)) — so, confusingly, both senses of "Phase 5" are now
+real, finished work, just not the same work. Two more numbering quirks worth knowing about rather
+than tripping over: file-tree comments and section titles elsewhere in this document tag
+gesture-classification-era code as "(Phase 5)" too (`GrabForce.ts`, `GestureInteractionBinding.tsx`,
+"Current structure (Phase 5)") — a third, informal use of the same label, meaning "landed in this
+unit of work," not a fourth distinct phase. And the roadmap's numbering briefly switches from
+"Phase N" to "v0.4" for the interaction-system milestone before reverting to "Phase N" afterward —
+a one-off naming choice from that point in time, not a scheme change worth propagating forward.
+None of this is meant to be reconciled into one clean sequence; `ROADMAP.md` is the canonical,
+current-state list if you need one.
 
 **Scope note (rendering pass):** Taken out of roadmap order, ahead of GPU compute — the bloom
-and tone-mapping slice of README's "Phase 6 — Rendering" entry (HDR, motion blur, and FXAA remain
-unbuilt). `ParticleRenderer`'s flat `pointsMaterial` was replaced with a custom
+and tone-mapping slice of `ROADMAP.md`'s "Phase 6 — Rendering" entry (HDR, motion blur, and FXAA
+remain unbuilt). `ParticleRenderer`'s flat `pointsMaterial` was replaced with a custom
 `THREE.ShaderMaterial` (soft radial glow, velocity-driven size/color, additive blending), and
 `AetherCanvas` now renders through `@react-three/postprocessing`'s `EffectComposer` with a `Bloom`
 pass plus `ACESFilmicToneMapping`. No new architecture: `ParticleRenderer` still depends only on
@@ -59,6 +68,22 @@ pass plus `ACESFilmicToneMapping`. No new architecture: `ParticleRenderer` still
 [Guiding principle 4](#guiding-principles)). See
 [Shader material and bloom](#shader-material-and-bloom-rendering-pass-no-new-architecture) below
 for the full design.
+
+**Scope note (GPU particle backend):** `ROADMAP.md`'s "Phase 5 — GPU compute" entry, same
+numbering caveat as above — pulled forward under this label rather than reconciled into one
+sequence.
+`GpuParticleSimulation` implements the exact same `Simulation` interface `ParticleSimulation`
+(CPU) does — `SimulationEngine`, `Simulation`, `HumanInput`, `InteractionManager`, the gesture
+system, and `DebugOverlay`'s existing structure are all unchanged (`DebugOverlay` gained one new
+readout line, not a redesign — see below). GPU compute runs via `THREE.GPUComputationRenderer`
+(three's own official GPGPU utility, already inside the `three` package — no new dependency), not
+a hand-rolled render-target ping-pong, which is what the "planned structure" table already
+reserved this seam for. `ParticleSimulationView` — already documented as "the seam a future GPU
+backend swaps behind" — is the one file that actually branches on backend; every `Interaction`
+and `Force` class keeps working completely unmodified, except six of the eight forces gained
+small public getters (their target refs were `private`, unreachable from outside the class) and
+`ShockwaveForce` had its decay-clock logic extracted into a shared private helper. See
+[GPU particle backend](#gpu-particle-backend) below for the full design.
 
 ## Guiding principles
 
@@ -72,8 +97,11 @@ for the full design.
    The planned structure below is documented so the _intent_ is clear, but empty placeholder
    directories aren't committed — an empty folder in Git is a lie (Git can't even track it).
 4. **The render surface is a single seam.** Every feature mounts into one `<AetherCanvas>`;
-   nothing else is allowed to construct a second WebGL context. This matters once GPU compute
-   (Phase 5) needs full control over the renderer's frame loop.
+   nothing else is allowed to construct a second WebGL context. In the event, the GPU particle
+   backend (see [GPU particle backend](#gpu-particle-backend)) didn't need to take control of the
+   renderer's frame loop after all — `GPUComputationRenderer.compute()` runs as a plain call
+   inside the existing `SimulationEngine.step()` cycle — but the single-seam rule is still what
+   made that possible without `AetherCanvas` itself needing to change.
 5. **Core abstractions must not leak module-specific assumptions.** The engine's `Simulation`
    interface, event system, and lifecycle know nothing about positions, velocities, or
    particles — a grid-based smoke solver must fit the same contract a particle system does.
@@ -122,17 +150,28 @@ src/
 
 ```
 particles/
-  ParticleBuffers.ts        — SoA typed-array state (positions/velocities/accelerations)
-  ParticleSimulation.ts     — implements Simulation; owns buffers, forces, integration
-  ParticleRenderer.tsx      — R3F component; zero-copy read of ParticleBuffers; custom
-                              ShaderMaterial (glow + additive blending, rendering pass)
-  ParticleSimulationView.tsx — glue: registers the simulation with the engine, renders it
+  ParticleBuffers.ts          — SoA typed-array state (positions/velocities/accelerations)
+  ParticleSimulation.ts       — implements Simulation (CPU backend); owns buffers, forces, integration
+  ParticleSimulationView.tsx  — glue: picks a backend, registers the simulation, renders it
+  ParticleRenderer.tsx        — CPU-backend R3F renderer; zero-copy read of ParticleBuffers
+  GpuParticleRenderer.tsx     — GPU-backend R3F renderer; samples position/velocity textures
+  particleGlowShading.ts      — fragment shader + color/size defaults shared by both renderers
   forces/
     GravityForce.ts
     DragForce.ts
     AttractorForce.ts        — Phase 3: self-contained critically-damped spring toward a target
     RepelForce.ts             — v0.4: inverse-square push away from a target
     VortexForce.ts            — v0.4: tangential + inward orbit around an axis through a target
+    GrabForce.ts               — Phase 5: short-range strong pull (Pinch)
+    ShockwaveForce.ts          — Phase 5: event-triggered decaying pulse (Swipe)
+    FocusedForce.ts            — Phase 5: narrow directional beam (Point)
+  gpu/                         — GPU particle backend (see below)
+    computeTextureSize.ts      — particle count -> square compute-texture side length
+    GpuCapabilities.ts         — detectGpuComputeSupport(renderer): float-color-buffer + vertex-texture check
+    buildForceUniforms.ts      — pure: forces array -> flat, shader-ready uniform values
+    particleComputeShaders.ts  — GLSL: all 8 forces + integration, ported from forces/*.ts
+    GpuParticleSimulation.ts   — implements Simulation (GPU backend), via GPUComputationRenderer
+    createParticleSimulation.ts — backend factory: capability probe + graceful CPU fallback
 ```
 
 This module is the template every future simulation module (fluid, smoke, boids, ...)
@@ -489,9 +528,9 @@ a single-purpose `HandAttractorBinding` component (Phase 3) has been replaced by
 (originally slated for Phase 4) — it was pulled forward into Phase 3 because "open hand
 attracts" was, by definition, interaction-layer work, and pulled forward again into v0.4 for
 repel/vortex and the runtime switch. Real gesture _classification_ (distinguishing an open hand
-from a pinch or a fist, rather than just "a hand is tracked") remains genuine Phase 4 work — see
-[Remaining work before GPU compute](#remaining-work-before-gpu-compute) at the end of this
-document.
+from a pinch or a fist, rather than just "a hand is tracked") was genuine Phase 4 work at the
+time this section was written — it's since been built; see
+[Gesture recognition](#gesture-recognition-phase-5) below.
 
 ### Rendering landmarks reuses the Phase 2 zero-copy pattern exactly
 
@@ -958,19 +997,18 @@ file already covers.
 | Directory                                  | Lands in | Responsibility                                                                       |
 | ------------------------------------------ | -------- | ------------------------------------------------------------------------------------ |
 | `gestures/` (more)                         | Phase 6+ | Multi-hand gestures, two-handed interactions (e.g. pinch-to-scale the cloud)         |
-| `gpu/`                                     | Phase 5+ | GPGPU simulation (render-target ping-pong, later WebGPU compute passes)              |
 | `postprocessing/` (more)                   | Phase 6  | FXAA, motion blur, additional passes beyond the bloom pass already in `AetherCanvas` |
 | `simulations/*` (more)                     | Phase 7  | Additional modules: galaxy, fluid, smoke, boids, black hole                          |
 | `input/pose/`, `input/face/`, `input/eye/` | Phase 7+ | Additional `HumanInputProvider` implementations, same pattern as `input/hand/`       |
 | `ui/` (more)                               | Phase 8  | Controls panel, full performance monitor, landing page                               |
 
 `particles/`, `forces/`, `hand-tracking/` (now `input/`), `interactions/` (generic system plus
-six concrete interactions), `gestures/` (five recognized gestures), and a first (debug-only)
-piece of `ui/` (`DebugOverlay`) have all been removed from this table — they're real, implemented
-code now, documented above instead of here. What's left for gesture-driven interaction is
-specifically multi-hand support (see
-[Remaining work before GPU compute](#remaining-work-before-gpu-compute) at the end of this
-document) — single-hand gesture classification and the switching mechanism are both done.
+six concrete interactions), `gestures/` (five recognized gestures), a first (debug-only) piece of
+`ui/` (`DebugOverlay`), and `simulations/particles/gpu/` (the GPU compute backend) have all been
+removed from this table — they're real, implemented code now, documented above/below instead of
+here. What's left for gesture-driven interaction is specifically multi-hand support (see
+[Remaining work before v1.0](#remaining-work-before-v10) at the end of this document) —
+single-hand gesture classification and the switching mechanism are both done.
 
 ## Render pipeline (current)
 
@@ -989,10 +1027,12 @@ main.tsx
                       │         └─ ContextBridge      (from useContextBridge, called in Scene)
                       │              ├─ EngineStepper        (the only simulation useFrame)
                       │              ├─ HandLandmarksRenderer (subscribes to 'onFrame'; points + skeleton)
-                      │              └─ ParticleSimulationView
-                      │                   └─ ParticleRenderer  (subscribes to 'stepped'; <points>)
-                      │                        (forces: Gravity, Drag, + 6 interaction forces — one enabled)
-                      │                        (material: custom ShaderMaterial, velocity-driven size/color/glow)
+                      │              └─ ParticleSimulationView  (picks backend via createParticleSimulation)
+                      │                   ├─ [cpu] ParticleRenderer     (subscribes to 'stepped'; mutated Float32Array attrs)
+                      │                   └─ [gpu] GpuParticleRenderer  (subscribes to 'stepped'; samples position/velocity textures)
+                      │                        (forces: Gravity, Drag, + 6 interaction forces — one enabled;
+                      │                         CPU calls force.apply(); GPU reads them via buildForceUniforms instead)
+                      │                        (fragment shader shared by both — see particleGlowShading.ts)
                       │              [EffectComposer > Bloom]  (sibling of the above, inside AetherCanvas)
                       └─ DebugOverlay      (plain HTML sibling of Scene, NOT inside the Canvas;
                                              reads InteractionManager directly, not bridged)
@@ -1040,16 +1080,237 @@ of clipping to flat white. This is a rendering-quality change to existing seams 
 still only depends on `ParticleBuffers`; `AetherCanvas` still just owns the render surface) — no
 new context, provider, or cross-cutting abstraction was introduced.
 
-## Remaining work before GPU compute
+## GPU particle backend
 
-GPU compute is the next roadmapped phase (README's "Phase 5"; see the numbering note near the
-top of this document for why that's a different "Phase 5" than this document's Gesture
-Intelligence section), but a few things are worth finishing on the CPU side first, since they'd
-otherwise need re-doing against a GPU-backed simulation:
+### Why a second `Simulation` implementation, not a mode inside `ParticleSimulation`
 
-- **Gesture classification is done** (this unit of work) — geometric pose classifiers for open
-  hand/closed fist/pinch/point, plus a motion-based swipe detector, all wired to
-  `InteractionManager.activate()` through `GestureInteractionBinding`. What's _not_ done yet:
+`GpuParticleSimulation` is a separate class implementing the same `Simulation` interface
+`ParticleSimulation` does — not a `backend: 'cpu' | 'gpu'` flag inside one class. The two
+backends' actual work is different in kind, not just in where it runs: CPU mutates
+`Float32Array`s in a JS loop; GPU builds shader uniforms and submits a compute pass via
+`THREE.GPUComputationRenderer`. Branching that inside one class would mean every method grows an
+`if (this.backend === 'gpu')` and the class stops being "a CPU particle simulation" or "a GPU
+particle simulation" and starts being both, badly. Two small classes sharing an interface — the
+same move `Simulation`/`HumanInputProvider`/`Interaction` already make throughout this codebase —
+keeps each one simple and lets `SimulationEngine` stay completely unaware the split exists.
+
+### Data flow, one step
+
+```
+forces: Force<ParticleBuffers>[]        (constructed in App.tsx — unchanged)
+  │
+  ├─ CPU: for (force of forces) if (force.enabled) force.apply(buffers, dt)
+  │         → integrateSemiImplicitEuler(buffers, dt) → ParticleRenderer reads buffers.positions
+  │
+  └─ GPU: buildForceUniforms(forces, dt)                  (pure; reads each force's public state)
+            → GpuParticleSimulation.step() assigns the result onto both compute
+              materials' uniforms
+            → gpuCompute.compute()                        (GPUComputationRenderer: ping-pong
+                                                             render targets, runs particleComputeShaders.ts)
+            → GpuParticleRenderer samples the resulting position/velocity textures per-vertex
+```
+
+Both paths start from the exact same `forces` array `App.tsx` already builds — no new wiring
+there. The divergence is entirely inside `simulations/particles/`: `ParticleSimulationView` picks
+which `Simulation` implementation (and which renderer) to use once, at mount (see below).
+
+### Reading forces without calling `force.apply()`
+
+`GpuParticleSimulation` can't call `force.apply(buffers, dt)` — that mutates a CPU-resident
+`Float32Array`, and there is no such array on the GPU path. Instead, `buildForceUniforms.ts` looks
+up each of the 8 known forces by its stable `.id` string from the injected `forces` array and
+reads its already-public tunable fields (`strength`, `damping`, `target`, `enabled`, ...) into a
+flat, GPU-shader-shaped value object, once per step. A force absent from the array (e.g. a test
+constructing `GpuParticleSimulation` with just `[new GravityForce()]`) simply reads as disabled —
+the same graceful-degradation the CPU path already gets for free from iterating whatever array it
+was given.
+
+Six of the eight forces (`AttractorForce`, `RepelForce`, `VortexForce`, `GrabForce`,
+`FocusedForce`, `ShockwaveForce`) needed one small addition to make this possible: their target/
+origin/direction/axis refs were `private`, unreachable from `buildForceUniforms` (a different
+module) without it. Each gained a tiny public getter (`get target()`, etc.) that just returns
+what the private ref already holds — zero behavior change, and `GravityForce`/`DragForce` needed
+no changes at all since their tunable fields were already public.
+
+**`ShockwaveForce` needed a real, if still small, refactor.** Unlike the other seven forces, it
+has time-based internal state — a decay clock that `apply(buffers, dt)` used to advance and spend
+down in the same method call. Since the GPU path never calls `apply()`, that clock would simply
+never advance on GPU. Fixed by extracting the clock-advance into a private `advance(dt)` helper
+that `apply()` already calls internally (pure refactor, CPU behavior identical), plus one new
+public method, `describeForGpu(dt)`, that calls the same `advance(dt)` and returns the resulting
+pulse state. Exactly one of `apply()`/`describeForGpu()` ever runs per engine step for a given
+instance (whichever backend is active), so the clock never double-advances — and critically,
+`buildForceUniforms` only calls `describeForGpu()` while the force is `enabled`, mirroring the CPU
+path's `if (force.enabled) force.apply(...)` gate exactly: a shockwave mid-decay that gets
+switched away from _freezes_, on both backends, rather than continuing to decay in the background.
+
+### The GLSL port, and why acceleration is computed twice per step
+
+`particleComputeShaders.ts` ports all 8 forces' math (gravity, drag, the attractor/grab
+critically-damped springs, repel/shockwave inverse-square pushes, vortex's tangential+inward pair,
+focus's cone beam) into one shared `computeAcceleration(position, velocity)` GLSL function, gated
+per-force by `enabled`/`hasTarget`/`active` uniforms exactly like the CPU loop's `if
+(force.enabled)` gate — same formulas, same variable names where practical, so the two are easy to
+compare side by side.
+
+That function is concatenated into _both_ of `GPUComputationRenderer`'s two "variables"
+(`textureVelocity`, `texturePosition`) — not computed once and shared, because it can't be:
+`GPUComputationRenderer` feeds every variable's texture dependencies from the _pre-step_ state, so
+if the position shader merely sampled the velocity _texture_, it would read last frame's velocity
+(explicit Euler), not the velocity this same step just computed (semi-implicit Euler — what
+`integrateSemiImplicitEuler` does on CPU, and what e.g. `AttractorForce`'s critically-damped-spring
+behavior was tuned against, see [its section above](#why-attraction-needed-to-be-a-self-contained-damped-spring-not-just-a-force)).
+Recomputing the ~8-force sum a second time per step is the accepted cost of keeping both textures
+numerically consistent with the CPU integrator, without restructuring into multi-render-target
+output (which would add a WebGL2 MRT capability requirement for no real benefit at these particle
+counts).
+
+Floor respawn (`ParticleSimulation.respawnParticlesBelowFloor`'s GPU equivalent) needed a
+GLSL-side pseudo-random scatter, since GLSL has no `Math.random()` — a small hash function seeded
+by each texel's UV plus a per-step counter. **Documented approximation, not a bug to chase
+further:** this reads as more visibly _patterned_ than the CPU path's true randomness, especially
+at low particle counts — worth a real look once a live GPU session is available to judge it
+against, same caveat as every other visual constant in this codebase chosen without one.
+
+### Square compute textures, and the padding that implies
+
+`GPUComputationRenderer` requires **square** textures. `computeTextureSize(count)` —
+`Math.ceil(Math.sqrt(count))` — is the one formula both `GpuParticleSimulation` (texture
+allocation) and `GpuParticleRenderer` (the `reference` UV attribute mapping a particle index to a
+texel) call, so the two can never disagree about layout. `size * size` is always `>= count`; the
+texels beyond `count` are harmless padding — computed every step like any other texel, never
+drawn (the renderer only builds `count` vertices) — a minor, documented inefficiency rather than a
+correctness concern. At the benchmark's largest count (500,000), that's a 708×708 texture holding
+501,264 texels for 500,000 real particles — about 0.25% overhead.
+
+### Capability probing and graceful fallback
+
+`GpuCapabilities.ts`'s `detectGpuComputeSupport(renderer)` checks two things
+`GPUComputationRenderer.init()` itself does _not_ fully cover: vertex-shader texture fetch support
+(`renderer.capabilities.maxVertexTextures > 0`, needed since the renderer samples position/
+velocity textures in the _vertex_ shader, not just the fragment shader) and, more importantly,
+`EXT_color_buffer_float` — a WebGL2 extension some real GPUs lack, without which rendering into
+the float `WebGLRenderTarget`s the compute pass depends on can silently misbehave instead of
+cleanly failing. `createParticleSimulation.ts` probes this _before_ ever constructing a
+`GPUComputationRenderer`, and additionally wraps construction + an eager `init()` call in
+try/catch, falling back to CPU on any failure — silently for `?backend=auto` (the default), with
+one `console.warn` for an explicit `?backend=gpu` request that didn't pan out. This mirrors an
+already-existing precedent in this codebase: `MediaPipeHandsProvider`'s GPU→CPU delegate
+retry-once fallback (see the [Error handling](#error-handling) section above) — same shape of
+problem (a GPU-preferring feature that must degrade gracefully on real, imperfect hardware),
+applied to particle compute instead of hand-tracking inference.
+
+**Why the factory calls `init()` eagerly, and the idempotency guard that makes that safe.**
+`SimulationEngine.register()` always calls `simulation.init()` itself, exactly once, in the normal
+flow — but a capability probe alone can't catch every real-world GPU failure (some only surface
+once `GPUComputationRenderer.init()` actually runs). So `createParticleSimulation`'s GPU attempt
+constructs `GpuParticleSimulation` and calls `.init()` itself first, to validate — then hands the
+already-initialized instance to `ParticleSimulationView`, which registers it normally, which calls
+`.init()` _again_. Without a guard, that second call would construct a second
+`GPUComputationRenderer` and leak the first one's GPU-side render targets. `GpuParticleSimulation`
+tracks this with a plain `initialized` boolean and no-ops on a repeat call — a small, deliberate
+exception to "`Simulation.init()` runs once," scoped to exactly the one caller that needs it.
+
+### `ParticleSimulationView`: the seam, used as documented
+
+`ParticleSimulationView` gained a `backend?: 'cpu' | 'gpu' | 'auto'` prop, **defaulting to
+`'cpu'`** — deliberately not `'auto'`. Two independent reasons converge on the same default:
+`App.tsx` is the one place that actually wants `'auto'`/`'gpu'` (see below), and every existing
+test exercising this component asserts CPU-shaped behavior (a real, mutated `Float32Array`
+position attribute) that would otherwise need `@react-three/test-renderer`'s mock `gl` to answer
+"is this GPU-capable" — fragile to depend on. Backend selection happens once, inside the
+`useState` lazy initializer that already existed here before a GPU backend did — this component
+never re-read its `options` prop after mount even for the CPU-only version, so this isn't a new
+limitation, just documented accurately now that it matters more.
+
+`createParticleSimulation` returns a tagged union (`{ kind: 'cpu'; sim } | { kind: 'gpu'; sim }`),
+not a bare `Simulation` — `ParticleSimulationView` switches on `.kind` to choose
+`ParticleRenderer`/`GpuParticleRenderer`, no `instanceof` or casting needed. `SimulationEngine`
+never sees this union at all; it only ever receives `.sim`, which satisfies plain `Simulation`
+regardless of which branch produced it.
+
+### `GpuParticleRenderer`: same fragment shader, different vertex shader
+
+`particleGlowShading.ts` factors out the glow/color logic `ParticleRenderer` already had (radial
+`smoothstep` falloff, cool→hot color blend by speed) into a module both renderers import —
+genuinely identical between backends, since it only depends on a per-particle speed varying, not
+on _how_ position/velocity were obtained. Only the vertex shader differs:
+`GpuParticleRenderer`'s samples `positionTexture`/`velocityTexture` via `texture2D` at a
+per-particle UV (a `reference` attribute, built once from `computeTextureSize`), instead of
+reading a CPU-mutated `position`/`velocity` `BufferAttribute`.
+
+One real wrinkle `ParticleRenderer` never had: `GpuParticleSimulation.gpuBuffers` returns a
+_different pair of texture objects every step_ (`GPUComputationRenderer` ping-pongs between two
+render targets per variable), unlike `ParticleSimulation.buffers`, whose Float32Arrays keep the
+same identity forever and are just mutated in place. A `gpuBuffers` prop captured once would go
+stale after the first step. `GpuParticleRenderer` instead takes a `getGpuBuffers: () =>
+GpuParticleBuffers` getter, called fresh on every `stepped` event, so the sampled textures are
+always the current pair. This is the one place the GPU backend's data contract genuinely diverges
+from "same shape as the CPU path" — texture handles, not a `ParticleBuffers`-shaped
+`Float32Array` object, because a per-frame GPU→CPU readback just to preserve the old shape would
+defeat the entire point of computing on the GPU. The milestone brief's "same logical data contract
+wherever practical" is honored in spirit (both still expose `count` and per-particle
+position/velocity, conceptually) but not letter, and that's called out here rather than left
+implicit.
+
+### `DebugOverlay`: one new line, not a redesign
+
+`DebugOverlay` gained a `step: __ms (backend)` line, reading `SimulationStepStats.lastStepMs`
+(already computed by `SimulationEngine.step()`'s `performance.now()` wrap around every
+simulation's `step()` call — no new engine plumbing needed) and each simulation's
+`getDebugSummary().backend` (a new key alongside the existing `particleCount`, using the exact
+same optional-extension mechanism `Simulation.getDebugSummary?()` already provided). `backend` is
+looked up via `.find()`, not summed like `particleCount` — it isn't additive across simulations.
+This is the one "absolutely necessary" exception to "`DebugOverlay` stays unchanged": without it,
+a GPU→CPU fallback would be completely invisible, which would undercut the whole point of calling
+the fallback "graceful."
+
+**A real methodological caveat, worth restating here as well as in the README:**
+`lastStepMs` measures CPU-side wall-clock time around `step()`. For CPU that's real simulation
+cost. For GPU, `step()` mostly just builds uniforms and _submits_ a compute pass —
+actual GPU execution is asynchronous and largely invisible to `performance.now()` timing on the
+CPU side. GPU's `step: __ms` reading should be understood as "CPU-side submission overhead," not
+"true GPU simulation cost." FPS is the metric that's honestly comparable across backends, since
+real GPU cost shows up there as dropped frames.
+
+### Testing strategy, and what genuinely isn't tested here
+
+No headless-GPU tooling exists in this repo (no puppeteer/playwright/`gl` package), and this
+sandbox has no real GPU either — the same "no live rendering session in this environment"
+limitation already documented repeatedly elsewhere in this file. What _is_ fully unit-tested,
+without any real WebGL: `computeTextureSize`, `detectGpuComputeSupport` (against a fake renderer
+object), `buildForceUniforms` (including the shockwave enabled/disabled clock-gating behavior),
+`parseRuntimeParticleConfig`, the six forces' new getters, and `createParticleSimulation`'s
+cpu/gpu/auto branching and fallback-on-failure behavior (against a fake `WebGLRenderer` whose
+`render`/`setRenderTarget` can be made to throw on demand).
+
+More surprisingly, `GpuParticleSimulation`'s own lifecycle (`init`/`step`/`reset`/`dispose`) _is_
+also unit-tested, against a fully-stubbed fake `WebGLRenderer` — this worked because
+`GPUComputationRenderer` delegates every actual GL operation to methods it calls _on the renderer
+instance passed to it_ (`.render()`, `.setRenderTarget()`, `.getRenderTarget()`) and never touches
+`gl` directly itself; `WebGLRenderTarget`/`DataTexture` construction doesn't need a live GL context
+either, only actually rendering into them does. `GpuParticleRenderer` is tested the same way
+`ParticleRenderer` already is, via `@react-three/test-renderer`, using real (but never-rendered)
+`THREE.DataTexture` instances.
+
+**What this does _not_ verify: that the GLSL physics computes the right numbers on real
+hardware.** These tests confirm the right calls happen, uniforms get set to the right values, and
+resources get released — structural/orchestration correctness. Whether
+`particleComputeShaders.ts`'s GLSL, running on an actual GPU, produces the same particle motion
+the CPU path's tested-and-verified TypeScript does is a real, open question this environment
+cannot answer — flagged explicitly rather than assumed, the same honesty this document already
+applies to every visually-tuned constant that's never been seen rendered.
+
+## Remaining work before v1.0
+
+Three of `ROADMAP.md`'s phases now have real, if each incomplete-in-a-documented-way,
+implementations: gesture classification, a rendering pass, and a GPU simulation backend — pulled
+forward and built out of their original numeric order (see the numbering note near the top of
+this document). What's left before an actual v1.0:
+
+- **Gesture classification** — geometric pose classifiers for open hand/closed fist/pinch/point,
+  plus a motion-based swipe detector, all wired to `InteractionManager.activate()` through
+  `GestureInteractionBinding`. What's _not_ done yet:
   - **Multi-hand support.** `MediaPipeHandsProvider` already accepts `maxHands` but `HandFrame`
     still hard-codes tracking to one hand's worth of state. Two-handed gestures (e.g.
     pinch-to-scale the whole cloud) would need `HandFrame` (or a sibling type) to carry more than
@@ -1060,24 +1321,45 @@ otherwise need re-doing against a GPU-backed simulation:
     landmark sequences) would be more robust but is a meaningfully bigger undertaking — worth
     doing only if the geometric approach proves unreliable in actual use, not preemptively.
   - **Gesture-specific tuning.** Pinch's distance threshold, swipe's speed/cooldown, and every
-    new force's strength constants are all documented as approximate, chosen without a camera to
+    force's strength constants are all documented as approximate, chosen without a camera to
     calibrate against in this environment. Real hands will need real tuning.
 - **A visible interaction affordance beyond the debug overlay.** Right now, discovering that 1-6
   or a specific gesture switches modes requires reading the README or the overlay. Some minimal
   on-screen indicator for end users (not just developers) is Phase 8 polish territory, not
   urgent, but worth tracking.
-- **Rendering pass is partially done, also out of order.** Custom particle shader, additive glow,
-  bloom, and ACES filmic tone mapping all ship today (see
+- **Rendering pass is partially done.** Custom particle shader, additive glow, bloom, and ACES
+  filmic tone mapping all ship today (see
   [Shader material and bloom](#shader-material-and-bloom-rendering-pass-no-new-architecture)
-  above). HDR and motion blur remain unbuilt; FXAA specifically may turn out unnecessary once GPU
-  compute lands, since MSAA (`RENDERER_CONFIG.antialias`) already covers today's geometry and a
-  GPU-driven particle count/format change could change what antialiasing approach even applies.
-  Every bloom/glow tuning constant (threshold, intensity, radius, cool/hot colors) is documented
-  as approximate, chosen without a live rendering session to calibrate against — same caveat as
-  the gesture and force tuning constants above, worth a real visual pass once one is available.
-- **GPU readiness check.** `ParticleBuffers`, `Force`, and the `Interaction`→Force wiring were all
-  designed so a GPU-backed `ParticleSimulation` could be a drop-in replacement (see
-  [Zero-copy simulation → render data flow](#zero-copy-simulation--render-data-flow) in the
-  Phase 2 section) — but that assumption has never actually been exercised, and now needs to
-  hold up against six forces instead of three. Worth a small spike before committing to GPU
-  compute's full scope, to confirm the seam holds up in practice and not just on paper.
+  above). HDR and motion blur remain unbuilt; FXAA specifically may turn out unnecessary now that
+  particle counts can scale via the GPU backend, since MSAA (`RENDERER_CONFIG.antialias`) already
+  covers today's geometry and a much higher particle count/format could change what antialiasing
+  approach even applies. Every bloom/glow tuning constant is documented as approximate, chosen
+  without a live rendering session to calibrate against.
+- **GPU simulation backend is built but not benchmarked in a real browser.** See
+  [GPU particle backend](#gpu-particle-backend) above for the full design. Specifically still
+  open:
+  - **No real FPS/step-time numbers exist yet.** This sandbox has no GPU/browser to produce them
+    — [`docs/benchmarks/`](docs/benchmarks/README.md)'s results table (10k/100k/250k/500k ×
+    CPU/GPU) ships with a documented protocol and empty cells, for a real browser to fill in.
+    Until that happens, claims like "scales to 500k+ particles" are architectural, not measured.
+  - **GLSL physics correctness on real hardware is unverified.** Testing here confirms
+    orchestration (right uniforms, right calls, resources released) against a stubbed renderer,
+    not that `particleComputeShaders.ts` produces the same motion the CPU path's
+    tested-and-verified TypeScript does. Worth a visual side-by-side (same seed, same forces,
+    CPU vs. GPU) the first time this runs somewhere with a real GPU.
+  - **Acceleration is computed twice per step** (once each for `textureVelocity`/`texturePosition`
+    — see the GLSL-port section above for why). A single-pass multi-render-target version would
+    halve that redundant work; not done here since MRT adds a capability requirement this
+    milestone's fallback logic doesn't currently check for, and the 2x cost is on the GPU, not the
+    metric (`lastStepMs`) this milestone could actually measure without hardware.
+  - **The floor-respawn PRNG is a known, visibly-patterned approximation** (GLSL has no
+    `Math.random()`) — worth revisiting once there's a live session to actually judge how
+    noticeable the patterning is.
+  - **Backend selection is load-time only** (`?backend=` URL param, read once at mount), not a
+    live in-app toggle. Deliberate scope call for this milestone (see
+    [`ParticleSimulationView`: the seam, used as documented](#particlesimulationview-the-seam-used-as-documented)
+    above) — worth reconsidering if interactive backend comparison turns out to matter more than
+    benchmarking via page reloads.
+  - **WebGPU compute** (README's tech-stack table calls this out as later work) remains
+    completely unstarted — the current GPU backend is WebGL2 fragment-shader compute via
+    `GPUComputationRenderer`, not WebGPU.

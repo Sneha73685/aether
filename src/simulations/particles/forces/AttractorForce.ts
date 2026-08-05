@@ -37,6 +37,14 @@ export class AttractorForce implements Force<ParticleBuffers> {
     this.damping = config.damping ?? 1
   }
 
+  /** Current target, or null when there's nothing to attract to. Exposed
+   * read-only so a GPU-backed simulation (which can't call `apply()` —
+   * that mutates CPU-resident typed arrays) can still read this force's
+   * live tunable state to build shader uniforms each step. */
+  get target(): Vector3Tuple | null {
+    return this.targetRef.current
+  }
+
   apply(buffers: ParticleBuffers, _dt: number): void {
     const target = this.targetRef.current
     if (!target) return

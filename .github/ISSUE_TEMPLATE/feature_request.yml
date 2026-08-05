@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a new capability or improvement for Aether
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing something large, check [`ROADMAP.md`](../../ROADMAP.md) and
+        [`docs/decisions/`](../../docs/decisions/README.md) — it may already be planned, or an
+        ADR may explain why a similar approach was already considered and rejected.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve
+      description: What can't you currently do, or do easily, with Aether?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: How would this work? Reference existing patterns (e.g. an existing `Interaction`, `Force`, or `Simulation` module) where relevant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What else could solve this, and why is this approach better?
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This fits within the existing engine architecture (see `ARCHITECTURE.md` and `docs/architecture/`) rather than requiring a redesign
+          required: false

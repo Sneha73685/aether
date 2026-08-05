@@ -26,6 +26,8 @@ import type { Gesture } from '../gestures/Gesture'
 import { DebugOverlay } from '../ui/DebugOverlay'
 import type { Force } from '../engine/forces/Force'
 import type { ParticleBuffers } from '../simulations/particles/ParticleBuffers'
+import { parseRuntimeParticleConfig } from './runtimeConfig'
+import type { ParticleSimulationBackend } from '../simulations/particles/gpu/createParticleSimulation'
 
 /** Which keyboard key activates which registered interaction id — an
  * App-level composition choice, not baked into InteractionKeyboardSwitcher.
@@ -55,6 +57,8 @@ const GESTURE_INTERACTION_MAP: Partial<Record<Gesture, string>> = {
 
 interface SceneProps {
   forces: Force<ParticleBuffers>[]
+  backend: ParticleSimulationBackend
+  particleCount: number | undefined
 }
 
 /**
@@ -73,7 +77,7 @@ interface SceneProps {
  * the Canvas tree needs it. The interaction forces are plain objects
  * (not context), passed down as an ordinary `forces` prop instead.
  */
-function Scene({ forces }: SceneProps) {
+function Scene({ forces, backend, particleCount }: SceneProps) {
   const ContextBridge = useContextBridge(SimulationEngineContext, HumanInputContext)
 
   return (
@@ -85,7 +89,11 @@ function Scene({ forces }: SceneProps) {
       <ContextBridge>
         <EngineStepper />
         <HandLandmarksRenderer />
-        <ParticleSimulationView forces={forces} />
+        <ParticleSimulationView
+          forces={forces}
+          backend={backend}
+          config={particleCount !== undefined ? { count: particleCount } : undefined}
+        />
       </ContextBridge>
     </AetherCanvas>
   )
@@ -110,6 +118,11 @@ export function App() {
   // the same "shared ref, one writer, one poller" pattern already used
   // for the interaction target refs inside each Interaction.
   const latestGestureRef = useRef<Gesture>('none')
+  // Read once, at load — the runtime backend/count selection surface for
+  // this milestone (see runtimeConfig.ts). Not re-read on navigation
+  // within the app since there is none; a full page reload with a
+  // different ?backend=/?count= is the intended way to change these.
+  const [runtimeConfig] = useState(() => parseRuntimeParticleConfig(window.location.search))
 
   return (
     <SimulationEngineProvider>
@@ -136,6 +149,8 @@ export function App() {
               interactions.shockwave.force,
               interactions.focus.force,
             ]}
+            backend={runtimeConfig.backend}
+            particleCount={runtimeConfig.count}
           />
           <DebugOverlay latestGestureRef={latestGestureRef} />
         </InteractionManagerProvider>

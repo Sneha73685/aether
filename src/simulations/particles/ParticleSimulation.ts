@@ -79,7 +79,7 @@ export class ParticleSimulation implements Simulation {
   }
 
   getDebugSummary(): Readonly<Record<string, string | number>> {
-    return { particleCount: this.particleBuffers.count }
+    return { particleCount: this.particleBuffers.count, backend: 'cpu' }
   }
 
   updateConfig(patch: ReconfigurablePatch): void {

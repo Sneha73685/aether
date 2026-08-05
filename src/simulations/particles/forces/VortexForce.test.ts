@@ -11,6 +11,17 @@ function ref(value: Vector3Tuple | null): ReadableRef<Vector3Tuple | null> {
 }
 
 describe('VortexForce', () => {
+  it('exposes the live target and the normalized axis via public getters, for a GPU backend to read', () => {
+    const targetRef: { current: Vector3Tuple | null } = { current: null }
+    const force = new VortexForce({ targetRef, axis: [0, 2, 0] })
+    expect(force.target).toBeNull()
+
+    targetRef.current = [1, 2, 3]
+    expect(force.target).toEqual([1, 2, 3])
+    // Normalized once at construction: [0, 2, 0] -> [0, 1, 0].
+    expect(force.axis).toEqual([0, 1, 0])
+  })
+
   it('does nothing when the target ref is null', () => {
     const buffers = createParticleBuffers(1)
     const force = new VortexForce({ targetRef: ref(null) })

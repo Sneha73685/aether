@@ -1,5 +1,10 @@
 # Contributing
 
+By participating in this project, you agree to abide by the
+[Code of Conduct](./CODE_OF_CONDUCT.md). Found a bug or want to propose a feature? Use the
+[issue templates](./.github/ISSUE_TEMPLATE/) — they ask for the specific details that speed up
+triage (backend/URL params for bugs, existing ADRs to check for feature proposals).
+
 ## Setup
 
 ```bash
@@ -38,21 +43,25 @@ A pre-commit hook already runs ESLint + Prettier on staged files, and a pre-push
 
 ## Development follows the roadmap phases
 
-See the roadmap in `README.md`. Work happens one phase at a time — a phase is considered done
-when its functionality is verified, its architecture is documented (update `ARCHITECTURE.md`
-if the structure changed), and CI is green. Don't start Phase _N+1_ work inside a PR aimed at
-Phase _N_.
+See [`ROADMAP.md`](./ROADMAP.md) for what's done and what's next. Work happens one phase at a
+time — a phase is considered done when its functionality is verified, its architecture is
+documented (update `ARCHITECTURE.md` and the relevant guide under `docs/` if the structure
+changed; add an ADR under `docs/decisions/` for a genuinely new structural decision — see
+[`docs/decisions/README.md`](./docs/decisions/README.md)), and CI is green. Don't start work on
+the next phase inside a PR aimed at the current one.
 
 ## Commit messages
 
 Imperative mood, scoped to what changed and why it matters (not a restatement of the diff):
 
 ```
-Add instanced particle renderer for CPU simulation
+Add critically-damped spring option to AttractorForce
 
-Phase 2: renders particle positions from the CPU simulation buffer via
-InstancedMesh so the update loop has something to drive before GPU
-compute lands in Phase 5.
+A plain proportional force combined with the simulation's drag was
+badly underdamped at the strengths that feel right for gravity,
+causing visible overshoot. AttractorForce now computes its own
+damping term so it settles smoothly regardless of what else is
+configured alongside it.
 ```
 
 ## Testing

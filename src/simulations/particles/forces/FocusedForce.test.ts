@@ -9,6 +9,19 @@ function ref(value: Vector3Tuple | null): ReadableRef<Vector3Tuple | null> {
 }
 
 describe('FocusedForce', () => {
+  it('exposes the live origin and direction via public getters, for a GPU backend to read', () => {
+    const originRef: { current: Vector3Tuple | null } = { current: null }
+    const directionRef: { current: Vector3Tuple | null } = { current: null }
+    const force = new FocusedForce({ originRef, directionRef })
+    expect(force.origin).toBeNull()
+    expect(force.direction).toBeNull()
+
+    originRef.current = [1, 2, 3]
+    directionRef.current = [1, 0, 0]
+    expect(force.origin).toEqual([1, 2, 3])
+    expect(force.direction).toEqual([1, 0, 0])
+  })
+
   it('does nothing when origin or direction is null', () => {
     const buffers = createParticleBuffers(1)
     buffers.positions.set([1, 0, 0])

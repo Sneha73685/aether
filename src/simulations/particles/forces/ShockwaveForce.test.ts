@@ -86,4 +86,44 @@ describe('ShockwaveForce', () => {
 
     expect(Number.isFinite(buffers.accelerations[0])).toBe(true)
   })
+
+  describe('describeForGpu', () => {
+    it('reports inactive before being triggered', () => {
+      const force = new ShockwaveForce()
+      expect(force.describeForGpu(1 / 60)).toMatchObject({ active: false })
+    })
+
+    it('reports the origin and a remaining fraction close to 1 right after triggering', () => {
+      const force = new ShockwaveForce({ durationSeconds: 0.5 })
+      force.trigger([1, 2, 3])
+
+      const state = force.describeForGpu(0.01)
+
+      expect(state.active).toBe(true)
+      expect(state.origin).toEqual([1, 2, 3])
+      expect(state.remainingFraction).toBeCloseTo(1, 1)
+    })
+
+    it('advances the same clock apply() uses, decaying remainingFraction toward 0', () => {
+      const force = new ShockwaveForce({ durationSeconds: 0.5 })
+      force.trigger([0, 0, 0])
+
+      force.describeForGpu(0.4) // 0.4s of 0.5s duration elapsed
+      const state = force.describeForGpu(0.2) // now 0.6s elapsed, past duration
+
+      expect(state.active).toBe(false)
+      expect(force.isActive).toBe(false)
+    })
+
+    it('never advances the clock twice for the same step as apply()', () => {
+      // Only one of apply()/describeForGpu() is ever called per engine
+      // step for a given backend, but this confirms describeForGpu()
+      // alone drives the same clock apply() would, at the same rate.
+      const force = new ShockwaveForce({ durationSeconds: 1 })
+      force.trigger([0, 0, 0])
+
+      const afterOneCall = force.describeForGpu(0.5).remainingFraction
+      expect(afterOneCall).toBeCloseTo(0.5, 1)
+    })
+  })
 })

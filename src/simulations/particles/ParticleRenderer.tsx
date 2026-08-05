@@ -3,27 +3,18 @@ import { useThree } from '@react-three/fiber'
 import { AdditiveBlending, Color, ShaderMaterial, type BufferAttribute } from 'three'
 import { useSimulationEngine } from '../../engine/react/useSimulationEngine'
 import type { ParticleBuffers } from './ParticleBuffers'
+import {
+  PARTICLE_FRAGMENT_SHADER,
+  DEFAULT_BASE_SIZE,
+  DEFAULT_SIZE_VELOCITY_SCALE,
+  DEFAULT_SPEED_COLOR_SCALE,
+  DEFAULT_COOL_COLOR,
+  DEFAULT_HOT_COLOR,
+  type ParticleGlowProps,
+} from './particleGlowShading'
 
-interface ParticleRendererProps {
+interface ParticleRendererProps extends ParticleGlowProps {
   buffers: ParticleBuffers
-  /** World-space point size at zero velocity. Small because it's scaled
-   * by viewport height in the shader, matching how three.js's own
-   * PointsMaterial derives on-screen size from `sizeAttenuation` — see
-   * the vertex shader below. Approximate for the current camera/scene
-   * scale (fov 50, camera at z=8, scene half-extent ~4); there's no live
-   * rendering session in this environment to tune it against visually. */
-  baseSize?: number
-  /** How much a particle's speed (world units/sec) adds to its size. */
-  sizeVelocityScale?: number
-  /** How much a particle's speed maps to the cool→hot color blend below.
-   * Small because typical particle speeds are single digits; this scales
-   * that into a roughly 0..1 blend factor. */
-  speedColorScale?: number
-  /** Color at rest / low speed. */
-  coolColor?: string
-  /** Color at high speed — a fast-moving particle (mid-shockwave,
-   * orbiting in Vortex, snapping into Grab) reads as "hotter." */
-  hotColor?: string
 }
 
 // Regular THREE.ShaderMaterial (not Raw), so `position`, `modelViewMatrix`,
@@ -53,34 +44,6 @@ const VERTEX_SHADER = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
   }
 `
-
-const FRAGMENT_SHADER = /* glsl */ `
-  uniform vec3 uCoolColor;
-  uniform vec3 uHotColor;
-  uniform float uSpeedColorScale;
-
-  varying float vSpeed;
-
-  void main() {
-    vec2 fromCenter = gl_PointCoord - vec2(0.5);
-    float dist = length(fromCenter);
-    if (dist > 0.5) discard;
-
-    // Soft radial falloff instead of a hard-edged square/circle — this is
-    // the whole "glow" of the glow.
-    float alpha = smoothstep(0.5, 0.0, dist);
-    float heat = clamp(vSpeed * uSpeedColorScale, 0.0, 1.0);
-    vec3 color = mix(uCoolColor, uHotColor, heat);
-
-    gl_FragColor = vec4(color, alpha);
-  }
-`
-
-const DEFAULT_BASE_SIZE = 0.16
-const DEFAULT_SIZE_VELOCITY_SCALE = 0.02
-const DEFAULT_SPEED_COLOR_SCALE = 0.15
-const DEFAULT_COOL_COLOR = '#5eead4'
-const DEFAULT_HOT_COLOR = '#f0abfc'
 
 /**
  * Renders particle positions with zero per-frame copying: the position
@@ -120,7 +83,7 @@ export function ParticleRenderer({
     () =>
       new ShaderMaterial({
         vertexShader: VERTEX_SHADER,
-        fragmentShader: FRAGMENT_SHADER,
+        fragmentShader: PARTICLE_FRAGMENT_SHADER,
         uniforms: {
           uPixelRatio: { value: pixelRatio },
           uViewportScale: { value: viewportHeight * 0.5 },

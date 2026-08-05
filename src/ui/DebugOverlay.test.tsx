@@ -82,6 +82,64 @@ describe('DebugOverlay', () => {
     })
   })
 
+  it('shows "n/a" for backend when no registered simulation reports one', async () => {
+    const engine = new SimulationEngine()
+    const provider = createFakeProvider()
+
+    renderOverlay(engine, provider)
+
+    await waitFor(() => {
+      expect(screen.getByText(/step: .*\(n\/a\)/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows the backend a registered simulation reports via getDebugSummary', async () => {
+    const engine = new SimulationEngine()
+    engine.register({
+      id: 'particles',
+      init: () => undefined,
+      step: () => undefined,
+      reset: () => undefined,
+      dispose: () => undefined,
+      getDebugSummary: () => ({ particleCount: 100_000, backend: 'gpu' }),
+    })
+    const provider = createFakeProvider()
+
+    renderOverlay(engine, provider)
+
+    await waitFor(() => {
+      expect(screen.getByText(/step: .*\(gpu\)/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows step time summed from lastStepMs across registered simulations', async () => {
+    const engine = new SimulationEngine({ clock: { fixedDeltaSeconds: 1 / 60 } })
+    engine.register({
+      id: 'particles',
+      init: () => undefined,
+      step: () => {
+        // Busy-wait a measurable amount so lastStepMs is reliably > 0 —
+        // this test cares that a real number reaches the overlay, not a
+        // precise value (real timing is inherently non-deterministic).
+        const until = performance.now() + 2
+        while (performance.now() < until) {
+          /* spin */
+        }
+      },
+      reset: () => undefined,
+      dispose: () => undefined,
+      getDebugSummary: () => ({ particleCount: 10 }),
+    })
+    const provider = createFakeProvider()
+
+    renderOverlay(engine, provider)
+    engine.step(1 / 60)
+
+    await waitFor(() => {
+      expect(screen.getByText(/step: [1-9]\d*\.\d{2}ms/)).toBeInTheDocument()
+    })
+  })
+
   it('shows the hand tracking status and not-visible when no hand is tracked', async () => {
     const engine = new SimulationEngine()
     const provider = createFakeProvider()

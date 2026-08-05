@@ -21,6 +21,17 @@ interface DebugOverlayStats {
   fps: number
   elapsedSeconds: number
   particleCount: number
+  /** Summed `lastStepMs` across all registered simulations — "how long
+   * did stepping cost this frame," the per-step timing half of the GPU
+   * milestone's benchmark protocol (see README.md). For the GPU backend
+   * this reads as CPU-side submission overhead, not true GPU execution
+   * time (that's asynchronous and mostly invisible to this timer) — FPS
+   * is the metric that's honestly comparable across backends. */
+  stepMs: number
+  /** Which particle simulation backend is actually running — surfaces a
+   * GPU->CPU fallback (see createParticleSimulation) that would otherwise
+   * be invisible. `null` if no registered simulation reports one. */
+  backend: string | null
   handStatus: HumanInputStatus
   handVisible: boolean
   handConfidence: number
@@ -45,11 +56,20 @@ function readStats(
     const value = sim.debugSummary?.particleCount
     return total + (typeof value === 'number' ? value : 0)
   }, 0)
+  const stepMs = engineStats.simulations.reduce((total, sim) => total + sim.lastStepMs, 0)
+  // Not summed like particleCount — "backend" isn't additive across
+  // simulations. Takes the first one that reports it.
+  const backend =
+    engineStats.simulations
+      .map((sim) => sim.debugSummary?.backend)
+      .find((value): value is string => typeof value === 'string') ?? null
 
   return {
     fps: engineStats.fps,
     elapsedSeconds: engineStats.elapsedSeconds,
     particleCount,
+    stepMs,
+    backend,
     handStatus: provider.status,
     handVisible: handFrame.isVisible,
     handConfidence: handFrame.confidence,
@@ -81,8 +101,9 @@ const HINT_STYLE: CSSProperties = {
 
 /**
  * Lightweight HTML HUD: FPS, simulation elapsed time, particle count,
- * hand-tracking status, the currently active interaction mode, and (as
- * of Phase 5) the currently recognized gesture. Deliberately a plain
+ * per-frame step cost and active backend (CPU/GPU), hand-tracking status,
+ * the currently active interaction mode, and the currently recognized
+ * gesture. Deliberately a plain
  * `<div>`, not a 3D scene element — it's rendered as a sibling of the
  * Canvas (see App.tsx), which is why it reads SimulationEngine/
  * HumanInputProvider/InteractionManager through the normal (non-bridged)
@@ -159,6 +180,9 @@ export function DebugOverlay({ latestGestureRef }: DebugOverlayProps = {}) {
       <div>{stats.fps.toFixed(0)} fps</div>
       <div>sim time: {stats.elapsedSeconds.toFixed(1)}s</div>
       <div>particles: {stats.particleCount}</div>
+      <div>
+        step: {stats.stepMs.toFixed(2)}ms ({stats.backend ?? 'n/a'})
+      </div>
       <div>{handLine}</div>
       <div>gesture: {stats.gesture}</div>
       <div>interaction: {stats.activeInteractionId ?? 'none'} [1-6]</div>

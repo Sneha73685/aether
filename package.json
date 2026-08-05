@@ -1,7 +1,9 @@
 {
   "name": "aether",
+  "description": "A browser-native real-time graphics and simulation engine you manipulate with your bare hands.",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

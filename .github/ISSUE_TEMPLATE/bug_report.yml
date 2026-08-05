@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in Aether isn't working as expected
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please check open issues first to avoid a duplicate.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: A clear description of the bug. What did you expect instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact URL/query params if relevant (e.g. `?backend=gpu&count=100000`).
+      placeholder: |
+        1. Open the app with '...'
+        2. Do '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Particle simulation backend (if relevant)
+      options:
+        - 'Not applicable'
+        - 'cpu'
+        - 'gpu'
+        - 'auto (unsure which one was actually active — check the debug overlay)'
+    validations:
+      required: false
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: e.g. Chrome 131 on macOS 15
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: Any errors or warnings in the browser devtools console.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Screenshots, GIFs, or anything else useful.
+    validations:
+      required: false

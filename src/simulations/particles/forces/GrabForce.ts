@@ -44,6 +44,11 @@ export class GrabForce implements Force<ParticleBuffers> {
     this.damping = config.damping ?? 1
   }
 
+  /** See AttractorForce.target for why this exists. */
+  get target(): Vector3Tuple | null {
+    return this.targetRef.current
+  }
+
   apply(buffers: ParticleBuffers, _dt: number): void {
     const target = this.targetRef.current
     if (!target) return
