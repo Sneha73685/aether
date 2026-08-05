@@ -1,13 +1,7 @@
 import type { Force } from '../../../engine/forces/Force'
 import type { Vector3Tuple } from '../../../core/math/Vector3'
+import type { ReadableRef } from '../../../core/ReadableRef'
 import type { ParticleBuffers } from '../ParticleBuffers'
-
-/** Structurally compatible with a React ref, without importing React into
- * the simulation layer — `simulations/particles` stays framework-agnostic
- * at the force/simulation level, same as it was in Phase 2. */
-export interface ReadableRef<T> {
-  readonly current: T
-}
 
 export interface AttractorForceConfig {
   /** Holds the current world-space attraction target, or null when

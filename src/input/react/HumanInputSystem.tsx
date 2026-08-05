@@ -27,7 +27,7 @@ interface HumanInputSystemProps {
  * can produce frames as fast as the camera and model allow, and pushing
  * that through React state/context value changes would force a
  * re-render on every frame. Consumers subscribe to `provider.onFrame`
- * directly (see HandLandmarksRenderer, HandAttractorBinding), the same
+ * directly (see HandLandmarksRenderer, InteractionInputBinding), the same
  * pattern SimulationEngine's `stepped` event uses for particle data.
  */
 export function HumanInputSystem({

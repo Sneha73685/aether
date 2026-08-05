@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import ReactThreeTestRenderer from '@react-three/test-renderer'
-import type { BufferAttribute, Points } from 'three'
+import { AdditiveBlending, ShaderMaterial, type BufferAttribute, type Points } from 'three'
 import { SimulationEngine } from '../../engine/SimulationEngine'
 import { SimulationEngineContext } from '../../engine/react/SimulationEngineContext'
 import { createParticleBuffers, scatterInBox } from './ParticleBuffers'
@@ -47,5 +47,82 @@ describe('ParticleRenderer', () => {
     engine.step(1 / 60)
 
     expect(attribute.version).toBeGreaterThan(versionBefore)
+  })
+
+  it('wires a velocity attribute sharing the same memory as buffers.velocities', async () => {
+    const engine = new SimulationEngine()
+    const buffers = createParticleBuffers(5)
+
+    const renderer = await ReactThreeTestRenderer.create(
+      <SimulationEngineContext.Provider value={engine}>
+        <ParticleRenderer buffers={buffers} />
+      </SimulationEngineContext.Provider>,
+    )
+
+    const points = renderer.scene.children[0].instance as Points
+    const attribute = points.geometry.getAttribute('velocity')
+    expect(attribute.count).toBe(5)
+    expect(attribute.array).toBe(buffers.velocities)
+  })
+
+  it('flags the velocity attribute for re-upload when the engine steps', async () => {
+    const engine = new SimulationEngine()
+    const buffers = createParticleBuffers(5)
+
+    const renderer = await ReactThreeTestRenderer.create(
+      <SimulationEngineContext.Provider value={engine}>
+        <ParticleRenderer buffers={buffers} />
+      </SimulationEngineContext.Provider>,
+    )
+
+    const points = renderer.scene.children[0].instance as Points
+    const attribute = points.geometry.getAttribute('velocity') as BufferAttribute
+    const versionBefore = attribute.version
+
+    engine.step(1 / 60)
+
+    expect(attribute.version).toBeGreaterThan(versionBefore)
+  })
+
+  it('uses a custom additive-blended ShaderMaterial, not the default flat PointsMaterial', async () => {
+    const engine = new SimulationEngine()
+    const buffers = createParticleBuffers(5)
+
+    const renderer = await ReactThreeTestRenderer.create(
+      <SimulationEngineContext.Provider value={engine}>
+        <ParticleRenderer buffers={buffers} />
+      </SimulationEngineContext.Provider>,
+    )
+
+    const points = renderer.scene.children[0].instance as Points
+    expect(points.material).toBeInstanceOf(ShaderMaterial)
+    const material = points.material as ShaderMaterial
+    expect(material.transparent).toBe(true)
+    expect(material.depthWrite).toBe(false)
+    expect(material.blending).toBe(AdditiveBlending)
+  })
+
+  it('accepts overrides for size, speed sensitivity, and color', async () => {
+    const engine = new SimulationEngine()
+    const buffers = createParticleBuffers(5)
+
+    const renderer = await ReactThreeTestRenderer.create(
+      <SimulationEngineContext.Provider value={engine}>
+        <ParticleRenderer
+          buffers={buffers}
+          baseSize={0.5}
+          sizeVelocityScale={0.1}
+          speedColorScale={0.3}
+          coolColor="#000000"
+          hotColor="#ffffff"
+        />
+      </SimulationEngineContext.Provider>,
+    )
+
+    const points = renderer.scene.children[0].instance as Points
+    const material = points.material as ShaderMaterial
+    expect(material.uniforms.uBaseSize.value).toBe(0.5)
+    expect(material.uniforms.uSizeVelocityScale.value).toBe(0.1)
+    expect(material.uniforms.uSpeedColorScale.value).toBe(0.3)
   })
 })

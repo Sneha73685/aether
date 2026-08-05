@@ -6,6 +6,11 @@ import { SimulationEngine } from '../engine/SimulationEngine'
 import { HumanInputContext } from '../input/react/HumanInputContext'
 import { EMPTY_HAND_FRAME, type HandFrame } from '../input/hand/HandFrame'
 import type { HumanInputProvider } from '../input/HumanInputProvider'
+import { InteractionManagerContext } from '../interactions/react/InteractionManagerContext'
+import { InteractionManager } from '../interactions/InteractionManager'
+import type { Interaction } from '../interactions/Interaction'
+import type { RefObject } from 'react'
+import type { Gesture } from '../gestures/Gesture'
 
 function createFakeProvider(): HumanInputProvider<HandFrame> & {
   emit: (frame: HandFrame) => void
@@ -29,11 +34,29 @@ function createFakeProvider(): HumanInputProvider<HandFrame> & {
   }
 }
 
-function renderOverlay(engine: SimulationEngine, provider: HumanInputProvider<HandFrame>) {
+function createFakeInteraction(id: string): Interaction<HandFrame> {
+  return {
+    id,
+    init: () => undefined,
+    activate: () => undefined,
+    deactivate: () => undefined,
+    onInputFrame: () => undefined,
+    dispose: () => undefined,
+  }
+}
+
+function renderOverlay(
+  engine: SimulationEngine,
+  provider: HumanInputProvider<HandFrame>,
+  interactionManager: InteractionManager<HandFrame> = new InteractionManager<HandFrame>(),
+  latestGestureRef?: RefObject<Gesture>,
+) {
   return render(
     <SimulationEngineContext.Provider value={engine}>
       <HumanInputContext.Provider value={provider}>
-        <DebugOverlay />
+        <InteractionManagerContext.Provider value={interactionManager}>
+          <DebugOverlay latestGestureRef={latestGestureRef} />
+        </InteractionManagerContext.Provider>
       </HumanInputContext.Provider>
     </SimulationEngineContext.Provider>,
   )
@@ -79,6 +102,54 @@ describe('DebugOverlay', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/hand: running \(visible, 85%\)/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows "none" when no interaction is active', async () => {
+    const engine = new SimulationEngine()
+    const provider = createFakeProvider()
+
+    renderOverlay(engine, provider)
+
+    await waitFor(() => {
+      expect(screen.getByText(/interaction: none/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows the active interaction id once one is activated', async () => {
+    const engine = new SimulationEngine()
+    const provider = createFakeProvider()
+    const interactionManager = new InteractionManager<HandFrame>()
+    interactionManager.register(createFakeInteraction('vortex'))
+    interactionManager.activate('vortex')
+
+    renderOverlay(engine, provider, interactionManager)
+
+    await waitFor(() => {
+      expect(screen.getByText(/interaction: vortex/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows "none" when no gesture ref is supplied', async () => {
+    const engine = new SimulationEngine()
+    const provider = createFakeProvider()
+
+    renderOverlay(engine, provider)
+
+    await waitFor(() => {
+      expect(screen.getByText(/gesture: none/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows the current value of the supplied gesture ref', async () => {
+    const engine = new SimulationEngine()
+    const provider = createFakeProvider()
+    const gestureRef: RefObject<Gesture> = { current: 'pinch' }
+
+    renderOverlay(engine, provider, undefined, gestureRef)
+
+    await waitFor(() => {
+      expect(screen.getByText(/gesture: pinch/)).toBeInTheDocument()
     })
   })
 

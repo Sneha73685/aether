@@ -24,6 +24,42 @@ built, since a debug overlay is exactly the case that needed it. See the relevan
 under [Human input system](#human-input-system-phase-3) and the updated
 [render pipeline](#render-pipeline-current) below.
 
+**Scope note (v0.4):** Same principle, applied to interaction. Aether has a generic interaction
+system, not "an attraction feature." A single-purpose `HandAttractorBinding` component (built in
+Phase 3, hardened in the polish pass) has been replaced entirely — attraction now lives as one
+of three independent, runtime-switchable `Interaction` implementations
+(`AttractInteraction`/`RepelInteraction`/`VortexInteraction`), orchestrated by a new
+`InteractionManager`. Neither `input/` nor `engine/`/`simulations/particles/` changed in any way
+that affects their own contracts — the whole redesign is contained within `interactions/`. See
+[Interaction system (v0.4)](#interaction-system-v04) below.
+
+**Scope note (Phase 5 — Gesture Intelligence):** Gesture _recognition_ is new; the interaction
+architecture it plugs into is not, and was not changed. A new `gestures/` subsystem classifies
+`HandFrame`s into named gestures (open hand, closed fist, pinch, point, swipe); a thin binding
+maps each recognized gesture to `InteractionManager.activate(id)` — the exact same call
+`InteractionKeyboardSwitcher` already made for keyboard input. `HumanInputProvider` and
+`HandFrame` are untouched; `Interaction` and `InteractionManager` are untouched. Three new
+interactions (Grab, Shockwave, Focused Force) were added using the established
+`Interaction`/`Force` pattern, not a new one. See
+[Gesture recognition (Phase 5)](#gesture-recognition-phase-5) below.
+
+**Numbering note:** "Phase 5" is the label this unit of work was requested under. The roadmap in
+`README.md` had separately reserved "Phase 4" for gesture classification and "Phase 5" for GPU
+compute — what's built here _is_ that Phase 4 work (README's checklist is updated accordingly).
+GPU compute remains upcoming and unrenumbered; the two "Phase 5" labels refer to different
+things and aren't meant to be reconciled into one sequence.
+
+**Scope note (rendering pass):** Taken out of roadmap order, ahead of GPU compute — the bloom
+and tone-mapping slice of README's "Phase 6 — Rendering" entry (HDR, motion blur, and FXAA remain
+unbuilt). `ParticleRenderer`'s flat `pointsMaterial` was replaced with a custom
+`THREE.ShaderMaterial` (soft radial glow, velocity-driven size/color, additive blending), and
+`AetherCanvas` now renders through `@react-three/postprocessing`'s `EffectComposer` with a `Bloom`
+pass plus `ACESFilmicToneMapping`. No new architecture: `ParticleRenderer` still depends only on
+`ParticleBuffers`, and `AetherCanvas` still just owns the render surface (see
+[Guiding principle 4](#guiding-principles)). See
+[Shader material and bloom](#shader-material-and-bloom-rendering-pass-no-new-architecture) below
+for the full design.
+
 ## Guiding principles
 
 1. **Small, single-responsibility modules.** No file should require scrolling past a screen or
@@ -46,33 +82,37 @@ under [Human input system](#human-input-system-phase-3) and the updated
    connect (a hand attracting particles), a small, separate interaction-layer file is the only
    code allowed to know about both — see [Human input system](#human-input-system-phase-3).
 
-## Current structure (Phase 3)
+## Current structure (Phase 5)
 
 ```
 src/
   app/
     App.tsx                       — composition root: providers, context bridge, scene, overlay
   scene/
-    AetherCanvas.tsx               — owns the R3F <Canvas>, camera, and renderer config
+    AetherCanvas.tsx               — owns the R3F <Canvas>, camera, renderer config, and the
+                                      bloom/tone-mapping postprocessing pipeline
     Lights.tsx                     — lighting rig, isolated so it can grow independently
   engine/                          — framework-agnostic simulation engine core (Phase 2)
     Clock.ts, EventEmitter.ts, Simulation.ts, SimulationEngine.ts, forces/, react/
   simulations/
     particles/                     — first simulation module (see below)
   input/                           — framework-agnostic human input subsystem (see below)
-  interactions/
-    HandAttractorBinding.tsx       — the only file that knows about both hands and forces
+  gestures/                        — gesture classification subsystem (see below)
+    Gesture.ts, hand/
+  interactions/                     — generic interaction layer (see below)
+    Interaction.ts, InteractionManager.ts, react/, particles/
   ui/
-    DebugOverlay.tsx                — FPS/sim-time/particle-count/hand-status HUD (polish pass)
+    DebugOverlay.tsx                — FPS/sim-time/particle-count/hand-status/gesture/interaction HUD
   core/
     config/
       scene.config.ts              — camera + renderer constants
     math/
       Vector3.ts                   — Vector3Tuple, shared across input/interactions/forces
+    ReadableRef.ts                  — { current: T } shape, shared by every particle Force
   styles/
     global.css                     — minimal reset for a full-viewport canvas app
   test/
-    setup.ts                       — jest-dom matchers for Vitest
+    setup.ts                       — jest-dom matchers for Vitest, RTL cleanup
   main.tsx                         — React root
 ```
 
@@ -84,12 +124,15 @@ src/
 particles/
   ParticleBuffers.ts        — SoA typed-array state (positions/velocities/accelerations)
   ParticleSimulation.ts     — implements Simulation; owns buffers, forces, integration
-  ParticleRenderer.tsx      — R3F component; zero-copy read of ParticleBuffers
+  ParticleRenderer.tsx      — R3F component; zero-copy read of ParticleBuffers; custom
+                              ShaderMaterial (glow + additive blending, rendering pass)
   ParticleSimulationView.tsx — glue: registers the simulation with the engine, renders it
   forces/
     GravityForce.ts
     DragForce.ts
     AttractorForce.ts        — Phase 3: self-contained critically-damped spring toward a target
+    RepelForce.ts             — v0.4: inverse-square push away from a target
+    VortexForce.ts            — v0.4: tangential + inward orbit around an axis through a target
 ```
 
 This module is the template every future simulation module (fluid, smoke, boids, ...)
@@ -117,6 +160,49 @@ input/
     useHumanInputProvider.ts
     HumanInputSystem.tsx            — provider-agnostic lifecycle wrapper (start/stop/context)
 ```
+
+### `gestures/` in detail
+
+```
+gestures/
+  Gesture.ts                        — the recognized-gesture string union
+  hand/
+    geometry.ts                     — distance(), isFingerExtended(), shared landmark index constants
+    detectOpenHand.ts
+    detectClosedFist.ts
+    detectPinch.ts
+    detectPoint.ts                  — four stateless per-frame pose classifiers
+    SwipeDetector.ts                — the one stateful, motion-based gesture
+    HandGestureRecognizer.ts        — combines all five into one recognize(frame) call
+    handPoseFixtures.ts             — test-only synthetic landmark builder (no describe/it; not a test file)
+```
+
+See [Gesture recognition (Phase 5)](#gesture-recognition-phase-5) below for the full design.
+
+### `interactions/` in detail
+
+```
+interactions/
+  Interaction.ts                    — generic lifecycle interface (works for any input/output pairing)
+  InteractionManager.ts             — registry, mutually-exclusive activation, error isolation
+  react/
+    InteractionManagerContext.ts
+    useInteractionManager.ts
+    InteractionManagerProvider.tsx   — owns one manager; registers + optionally activates on mount
+    InteractionInputBinding.tsx      — forwards HumanInputProvider frames to the manager
+    InteractionKeyboardSwitcher.tsx  — keyboard (1-6) -> manager.activate(id)
+    GestureInteractionBinding.tsx    — recognized gesture -> manager.activate(id) (Phase 5)
+  particles/                         — interactions that drive the particle simulation
+    AttractInteraction.ts            — migrated from Phase 3's HandAttractorBinding
+    RepelInteraction.ts
+    VortexInteraction.ts
+    GrabInteraction.ts               — Phase 5: short-range strong pull (Pinch)
+    ShockwaveInteraction.ts          — Phase 5: event-triggered decaying pulse (Swipe)
+    FocusedForceInteraction.ts       — Phase 5: narrow directional beam (Point)
+```
+
+See [Interaction system (v0.4)](#interaction-system-v04) and
+[Gesture recognition (Phase 5)](#gesture-recognition-phase-5) below for the full design.
 
 ## Simulation core (Phase 2)
 
@@ -389,27 +475,23 @@ correct.
 
 ### The `interactions/` layer: the only code allowed to know about both sides
 
-`AttractorForce` takes a `targetRef: { readonly current: Vector3Tuple | null }` — structurally
-compatible with a React ref, but not a React type, so `simulations/particles/` still has no
-framework dependency. `HandAttractorBinding` (in the new `interactions/` folder) is the only
-file in the codebase that imports both `HandFrame`-shaped input and particle-force-shaped
-output: it subscribes to `provider.onFrame`, and writes `frame.position` (or `null`, when not
-visible or below a confidence threshold) into that ref. `App.tsx` creates the ref and hands it
-to both sides; neither `input/` nor `simulations/particles/` import from each other at all.
-
-This directly satisfies the brief's requirement that another input source could replace
-MediaPipe without touching the simulation: swapping `MediaPipeHandsProvider` for, say, a future
-`XrHandInputProvider` that produces the same `HandFrame` shape requires changing exactly one
-line in `App.tsx` (`createProvider={() => new MediaPipeHandsProvider()}`) — `HandAttractorBinding`,
-`AttractorForce`, `ParticleSimulation`, and `HandLandmarksRenderer` all stay untouched.
+`AttractorForce` (and, since v0.4, `RepelForce`/`VortexForce`) take a
+`targetRef: { readonly current: Vector3Tuple | null }` — structurally compatible with a React
+ref, but not a React type, so `simulations/particles/` still has no framework dependency.
+Code in `interactions/` is the only code in the codebase that imports both `HandFrame`-shaped
+input and particle-force-shaped output — that boundary hasn't moved since Phase 3, only what
+lives on the `interactions/` side of it has grown considerably. See
+[Interaction system (v0.4)](#interaction-system-v04) below for the current shape of that layer —
+a single-purpose `HandAttractorBinding` component (Phase 3) has been replaced by a generic
+`InteractionManager` plus three independent `Interaction` implementations.
 
 `interactions/` is where Phase 1's roadmap already expected gesture-to-force mapping to live
-(originally slated for Phase 4) — it's pulled forward one phase here because Phase 3's own
-"open hand attracts" requirement is, by definition, interaction-layer work. Phase 3
-deliberately treats "a hand is tracked" as the entire gesture (no open/closed classification
-yet); real gesture recognition (pinch, grab) is Phase 4 work that changes what
-`HandAttractorBinding` writes and under what conditions, without touching `HumanInputProvider`,
-`HandFrame`, or `AttractorForce`.
+(originally slated for Phase 4) — it was pulled forward into Phase 3 because "open hand
+attracts" was, by definition, interaction-layer work, and pulled forward again into v0.4 for
+repel/vortex and the runtime switch. Real gesture _classification_ (distinguishing an open hand
+from a pinch or a fist, rather than just "a hand is tracked") remains genuine Phase 4 work — see
+[Remaining work before GPU compute](#remaining-work-before-gpu-compute) at the end of this
+document.
 
 ### Rendering landmarks reuses the Phase 2 zero-copy pattern exactly
 
@@ -542,7 +624,8 @@ composition glue that lives in `App.tsx` alone.
 
 A single `<div>`, absolutely positioned over the canvas (`position: fixed`, `pointerEvents:
 'none'` so it never intercepts `OrbitControls` drag input), showing FPS, simulation elapsed
-time, total particle count, and hand-tracking status/confidence. Toggled with the `d` key.
+time, total particle count, hand-tracking status/confidence, and (as of v0.4) the currently
+active interaction. Toggled with the `d` key.
 
 It polls both `engine.getStats()` and the latest hand frame on a 250ms interval rather than
 updating on every engine step or every hand-tracking frame — this is the same "don't push
@@ -557,61 +640,444 @@ always reasonably fresh — only the _display update_ is throttled.
 Particle count is read via the `getDebugSummary` extension (see [Debug hooks](#debug-hooks)
 above) and summed across all registered simulations that implement it, rather than looked up by
 a hardcoded `'particles'` id — correct if a second particle-like module is ever registered
-alongside this one.
+alongside this one. As of v0.4 it also reads `InteractionManager.getState().activeId`, via its
+own hook — see below.
+
+## Interaction system (v0.4)
+
+### The scaling problem this replaces
+
+Phase 3 wired attraction with a single-purpose `HandAttractorBinding` component: it subscribed
+to `HumanInputProvider.onFrame`, applied a confidence threshold, and wrote the result into a ref
+that one hardcoded `AttractorForce` instance read. That was the right amount of architecture for
+_one_ interaction. It does not generalize to three (this phase) or more (later): there's no
+lifecycle for "which one is currently doing anything," no shared registration/switching
+mechanism, and adding Repel or Vortex would have meant either three separate binding components
+each independently subscribing to the same provider, or one binding component that has to know
+about all three forces and which one is "on" — coupling that keeps growing with every new mode.
+
+### `Interaction<TFrame>`: the same move as `Simulation` and `HumanInputProvider`
+
+```ts
+interface Interaction<TFrame> {
+  readonly id: string
+  init(): void
+  activate(): void
+  deactivate(): void
+  onInputFrame(frame: TFrame): void
+  dispose(): void
+}
+```
+
+Generic over `TFrame`, lifecycle-only, and silent about what an interaction actually _does_ —
+the third time this exact shape of design decision has been made in this codebase (after
+`Simulation` in Phase 2 and `HumanInputProvider` in Phase 3). An interaction that drives
+particle forces and a hypothetical future one that drives a camera rig both implement the same
+five methods; what either one translates input into is entirely its own business. That's what
+keeps this generic interface — and `InteractionManager`, which only ever calls these five
+methods — ignorant of `ParticleBuffers`, `Force`, or any other simulation-specific type.
+
+The React bindings (`InteractionManagerContext`, `useInteractionManager`,
+`InteractionManagerProvider`) are, like `HumanInputContext`, concretely typed to `HandFrame`
+rather than generic — same rationale: if a second input domain ever drives its own interaction
+set, it gets its own context tree rather than this one growing a union type.
+
+### `InteractionManager`: registration, mutually-exclusive activation, error isolation
+
+Exactly one interaction is active at a time — the brief's "runtime interaction switch" is
+inherently exclusive-choice (keys 1/2/3 select a mode, they don't layer effects), so
+`InteractionManager` enforces that directly: `activate(id)` deactivates whatever's currently
+active before activating the next one. Not a singleton — instantiated explicitly per
+`InteractionManagerProvider` (one per app/test), same reasoning as `SimulationEngine` and every
+`HumanInputProvider` instance: isolated state, nothing shared globally to leak between tests or
+multiple mounts.
+
+**Fault isolation, and a real bug it caught.** `onInputFrame`/`activate`/`deactivate` are each
+wrapped in try/catch. If the active interaction's `onInputFrame` throws, the manager deactivates
+it rather than leaving it running in a possibly-broken state — and critically, rather than
+letting the exception propagate up through `provider.onFrame`'s listener loop, which would
+otherwise take down _every other_ listener on that same provider (including, in principle, a
+future second `InteractionInputBinding` for a different input domain) and trip
+`MediaPipeHandsProvider`'s own top-level error handling, incorrectly tearing down the whole
+camera pipeline over a bug in interaction code that has nothing to do with tracking.
+
+Writing the test for this (`InteractionManager.test.ts`, "isolates a failure in onInputFrame by
+deactivating rather than propagating") caught a genuine bug during development: the internal
+`deactivateActive()` cleanup helper unconditionally cleared `lastError` to `null` after a
+_successful_ deactivate call — which, when called from inside `onInputFrame`'s own catch block
+as cleanup, immediately erased the very error that catch block had just recorded. Fixed by
+making `deactivateActive()` only ever _set_ `lastError` (on its own failure), never clear it on
+success; only a subsequent successful `activate()` or `onInputFrame()` clears it. This is
+exactly the kind of bug a plausible-looking error-handling path hides until something asserts on
+the actual resulting state, not just "did it throw."
+
+### Interactions own their Force and target ref; the simulation only ever sees `enabled`
+
+`AttractInteraction`, `RepelInteraction`, and `VortexInteraction` each construct their own Force
+(`AttractorForce`/`RepelForce`/`VortexForce`) and their own private target ref in their
+constructor, with the force starting `enabled = false`. `activate()`/`deactivate()` just flip
+that flag; `deactivate()` additionally clears the target ref to `null` so re-activating later
+doesn't momentarily use a stale position. `onInputFrame(frame)` applies the same
+visibility/confidence gating Phase 3's `HandAttractorBinding` used, now duplicated across the
+three (small, ~10-line) interactions rather than shared — three near-identical copies read more
+clearly here than a premature shared base class would, and if a fourth interaction reveals a
+genuinely reusable piece, that's the moment to extract one.
+
+All three forces are registered with `ParticleSimulation` simultaneously (see `App.tsx`), and
+stay registered for the app's entire lifetime — switching interactions never adds or removes a
+force from the simulation's force list, it only flips which one is `enabled`. This reuses a
+mechanism `ParticleSimulation.step()` already had from Phase 2 (`if (force.enabled) force.apply(...)`)
+with zero changes to `ParticleSimulation`, `SimulationEngine`, or the `Force` interface — the
+simulation engine has no idea "interactions" exist as a concept, satisfying the brief's
+requirement about as literally as possible.
+
+### Physics: why Repel isn't just Attract with a flipped sign, and why Vortex needs two force components
+
+**RepelForce** uses inverse-square falloff (`strength / distance²`, softened near zero) instead
+of a sign-flipped spring. A spring's force _grows_ with distance — correct for "always settle at
+this exact point," wrong for "push away": sign-flipping it would push particles _harder_ the
+farther they already are from the hand, which reads backwards. Repulsion should feel strongest
+close up and fade with distance, like a magnet's near field or an explosion. It also has no
+self-damping term (unlike `AttractorForce`) — damping there exists to prevent oscillation around
+a settle point, and repulsion has no settle point to oscillate around; the simulation's existing
+`DragForce` is enough to keep it stable.
+
+**VortexForce** computes a tangential direction (`axis × radialDirection`, both unit vectors,
+automatically perpendicular) plus a _weaker inward pull_ toward the axis line — not tangential
+force alone. A pure tangential force does positive work on every particle forever; without
+something pulling back in, orbits only ever expand, spiraling out to infinity rather than
+settling into a bounded motion. A real vortex/whirlpool has both components, which is the whole
+reason this isn't simpler. The radial offset is computed relative to the _axis line_ through the
+target (subtracting out the offset's component along the axis first), not the target point
+itself, so a particle above or below the target's height still orbits correctly in its own
+horizontal plane — like a tornado column — rather than being pulled toward one exact 3D point.
+
+`VortexForce.test.ts` verifies the bounded-orbit claim by combining `VortexForce` with the
+simulation's actual `DragForce` in the test, rather than testing `VortexForce` alone — an
+earlier version of the test asserted boundedness for the vortex force in isolation and failed,
+because that claim genuinely depends on drag being present too (a real physics fact this force
+relies on, not a test artifact): a pure tangential-plus-inward system with zero velocity damping
+is a driven oscillator, not something that settles on its own. The isolated-force test that
+remains instead makes the narrower, true-in-isolation claim: inward pull measurably slows
+outward drift compared to tangential force alone.
+
+### Runtime switching and the debug overlay
+
+`InteractionKeyboardSwitcher` takes its key→id mapping as a prop (`{'1': 'attract', '2': 'repel',
+'3': 'vortex'}`, supplied in `App.tsx`) rather than hardcoding it, so the specific keybinding
+choice stays an App-level composition decision. `DebugOverlay` reads
+`InteractionManager.getState().activeId` on the same 250ms poll it already used for FPS/hand
+status, requiring no new update mechanism.
+
+`InteractionManagerContext` is **not** bridged into the Canvas tree, unlike
+`SimulationEngineContext`/`HumanInputContext` (see
+[bridging context into the Canvas tree](#debugoverlay-and-bridging-context-into-the-canvas-tree-polish-pass)
+above) — nothing inside `<Canvas>` needs it. `App.tsx` reads the three interactions' `.force`
+properties directly (it's the one place concrete enough to know these three interactions exist
+and that each happens to own a particle Force) and passes them down as an ordinary `forces`
+prop, which works across the Canvas boundary regardless of reconciler because it's a plain prop,
+not context.
+
+### Testing strategy
+
+Each interaction is tested as a plain object (no React, no manager) — `activate()`/`deactivate()`
+flip `force.enabled` as expected, `onInputFrame` respects the confidence gate, deactivating
+clears the target. `InteractionManager` is tested the same way `SimulationEngine` was in Phase
+2: fake `Interaction` objects, asserting on call counts and resulting state rather than needing
+real particle physics. React bindings (`InteractionManagerProvider`, `InteractionInputBinding`,
+`InteractionKeyboardSwitcher`) each get a focused test against fakes, mirroring the equivalent
+Phase 3 input-layer tests.
+
+One TypeScript quirk worth flagging: a test asserting on a value captured by a `let` variable
+that's _only_ reassigned inside a React callback (e.g. a context-reading child component's
+prop) can have that variable's type narrowed all the way to `never` at the read site — verified
+via `tsc` directly, not just an eslint quirk. TypeScript's control-flow analysis doesn't treat a
+closure's execution as provably happening before the read, so it falls back to the variable's
+literal initial value (`null`) instead of its declared union type. The fix used throughout
+`InteractionManagerProvider.test.tsx`: capture into a property of a `const` object instead of
+reassigning a bare `let` — property access on an object doesn't get the same closure-narrowing
+treatment.
+
+### Tooling / structure decisions worth flagging (new in v0.4)
+
+- **`ReadableRef<T>` moved from `AttractorForce.ts` to `core/ReadableRef.ts`.** It was already a
+  standalone, force-agnostic type; with `RepelForce` and `VortexForce` needing it too, leaving it
+  defined inside one specific force's file and imported sideways from the others was the wrong
+  shape. A three-line file, but the right three lines to have a real home.
+- **`interactions/particles/` mirrors `simulations/particles/` and `input/hand/`.** Both existing
+  domain subfolders were created at the exact moment a _second_ concrete thing appeared in that
+  layer, not preemptively — `interactions/particles/` follows the same rule, created now because
+  this is the moment three concrete interactions exist, all targeting particles specifically.
+- **No shared base class for the three particle interactions.** Each duplicates roughly ten
+  lines of confidence-gating and force-enabling logic. Extracting an `AbstractParticleInteraction`
+  base class was considered and rejected for the same reason Phase 2's `ConfigManager` was: three
+  data points aren't enough to know what the _right_ shared shape is yet, and guessing risks
+  building an abstraction two of three call sites have to fight against later.
+
+## Gesture recognition (Phase 5)
+
+### Why gestures are a third, separate subsystem — not folded into input or interactions
+
+The brief's explicit constraint: `HumanInputProvider` stays gesture-agnostic, and gesture
+classification is its own subsystem. Concretely, `gestures/` depends on `input/hand/HandFrame`
+(it classifies frames) but nothing in `input/` imports anything from `gestures/` — the
+dependency arrow points one way. `gestures/` does _not_ depend on `interactions/` at all; it
+only produces a `Gesture` value. The only code that knows about both gestures and interactions
+is `GestureInteractionBinding` (in `interactions/react/`), which mirrors
+`InteractionKeyboardSwitcher` exactly: recognize something, call `manager.activate(id)`. Neither
+`Interaction` nor `InteractionManager` changed at all — the brief's "use the existing
+architecture, don't redesign it" constraint, satisfied by construction rather than by
+discipline.
+
+### Four stateless poses, one stateful motion pattern
+
+Open hand, closed fist, pinch, and point are pure functions of a single frame's landmark
+geometry — `detectOpenHand`/`detectClosedFist`/`detectPinch`/`detectPoint` take
+`readonly Vector3Tuple[]` and return a boolean, no history required. Swipe is fundamentally
+different: it's a pattern _over time_ (a sustained speed spike), not a single frame's geometry,
+so it needed its own stateful `SwipeDetector` rather than fitting the same
+`(positions) => boolean` shape as the other four. Trying to force it into that shape would have
+meant smuggling state in some other way (a module-level variable, most likely) — worse, not
+better.
+
+**Finger extension** (`geometry.ts`) is a distance comparison — a fingertip farther from the
+wrist than its own PIP joint counts as extended — not a true joint-angle computation. Cheap, and
+accurate enough for a hand roughly facing the camera (the common case for this interaction
+volume); a known, explicitly documented simplification for extreme hand rotations, not an
+oversight swept under the rug.
+
+**Priority order** in `HandGestureRecognizer.recognize()`: swipe is checked first (a transient
+motion event should override whatever static pose the hand happens to be settling into that same
+frame), then pinch (the most tightly-constrained pose — one small distance check — so it should
+win over broader poses it could otherwise be confused with), then point/closed-fist/open-hand
+(mutually exclusive by construction, so their relative order doesn't change the result, only
+reads top-to-bottom as "most to least specific").
+
+`recognize()` must be called at most once per incoming frame for a given recognizer instance,
+because `SwipeDetector`'s internal state (consecutive-fast-frame count, cooldown timer) would be
+corrupted by being advanced twice for the same frame. `GestureInteractionBinding` is the only
+caller for the app's shared recognizer instance; anything else needing "what gesture is this"
+reads the _result_ (via `latestGestureRef`, see below), never calls `recognize()` a second time
+on the same instance.
+
+### A real design tension: Shockwave is an event, `InteractionManager.activate()` is idempotent
+
+`InteractionManager.activate(id)` is a no-op if `id` is already the active interaction — correct,
+existing, tested behavior, and exactly right for Attract/Repel/Vortex/Grab/Focus: re-activating
+an already-active continuous mode really should do nothing. But Shockwave models a _discrete
+event_ (a swipe), not a held mode — a second swipe while shockwave is already active should
+still fire a new pulse, and a naive read of "call `activate('shockwave')` again" would silently
+do nothing, since `activeId` is already `'shockwave'`.
+
+This was resolved without touching `InteractionManager` or the `Interaction` interface at all:
+`ShockwaveInteraction` owns its _own_ `SwipeDetector` instance, completely separate from the one
+`HandGestureRecognizer` uses to decide "switch to shockwave" in the first place. Every incoming
+frame reaches `ShockwaveInteraction.onInputFrame` the same way every other interaction receives
+frames — via the existing, unmodified `InteractionInputBinding` → `manager.onInputFrame` →
+whichever interaction is active — and if _this_ detector recognizes a swipe, it calls
+`this.force.trigger(frame.position)` directly, regardless of what the outer gesture recognizer's
+own cooldown is doing. Two independent detectors, each serving a different decision, both built
+from the same reusable `SwipeDetector` class. The general lesson: `onInputFrame` was already
+defined generically enough ("do whatever makes sense with each frame while active") that an
+event-driven interaction fits inside it without any interface change — the abstraction absorbed
+a requirement it wasn't originally designed around, which is a reasonable signal it was
+factored well the first time.
+
+### Three new forces, three new physical shapes
+
+- **`GrabForce`** is the same critically-damped-spring math as `AttractorForce`, gated by a hard
+  radius cutoff. That gate is the entire difference: Attract pulls the whole particle cloud
+  toward the hand; Grab only affects particles already close enough to plausibly be "in the
+  hand." Reusing Attract's spring formula rather than inventing new math for "pull, but local"
+  was a deliberate, small reuse — the radius check is genuinely the only new idea here.
+- **`ShockwaveForce`** is the one force in the whole codebase driven by an explicit `trigger()`
+  call rather than a continuously-read target ref — see the design tension above for why. Its
+  push uses the same inverse-square shape as `RepelForce`, scaled by a linearly-decaying
+  "how much of the pulse's duration remains" factor, so it reads as fading rather than switching
+  off.
+- **`FocusedForce`** is the one force that isn't roughly omnidirectional around a point — every
+  other force in this codebase affects a sphere or a perpendicular plane around a target; this
+  one is a narrow cone along an aim direction (Gaussian falloff perpendicular to the beam, hard
+  cutoff beyond `maxRange`), because "focused" specifically implied narrow and directional. It
+  also needs more than `frame.position`: a beam needs an origin _and_ a direction, both derived
+  from `frame.landmarks[6]`/`frame.landmarks[8]` (the index finger's PIP and tip) directly in
+  `FocusedForceInteraction`, reusing the same landmark index constants `gestures/hand/geometry.ts`
+  already names for the same finger.
+
+All three tuning constants (radius, strengths, cone width, durations) are approximate and
+documented as such, for the same reason Attract/Repel/Vortex's were: this environment has no
+camera to calibrate against empirically.
+
+### Gesture-to-interaction mapping, and coexistence with the keyboard switch
+
+`App.tsx` owns `GESTURE_INTERACTION_MAP` (Open Hand→attract, Closed Fist→repel, Pinch→grab,
+Point→focus, Swipe→shockwave) as a plain object, the same way it owns `INTERACTION_KEYMAP` for
+the keyboard — both are App-level composition decisions, not hardcoded into
+`GestureInteractionBinding` or `InteractionKeyboardSwitcher`. `'none'` (no gesture recognized,
+the common case) is deliberately absent from the map, so a frame with no matched gesture leaves
+whatever's currently active untouched rather than deactivating everything every single frame.
+
+Both switchers run simultaneously and neither knows the other exists — `InteractionManager`
+doesn't care whether `activate()` was called by a keypress or a recognized gesture, so a keyboard
+press can always override whatever gesture-driven state is active, and the next recognized
+gesture switches it again. No special-casing was needed to make these coexist correctly; it falls
+out of `InteractionManager` already being the single, uncontested owner of "what's active."
+
+`DebugOverlay` now also displays the currently recognized gesture, written by
+`GestureInteractionBinding` into a `latestGestureRef` (the same "one writer, one poller on the
+existing 250ms interval" pattern already used for hand-frame and interaction-state display).
+
+### Testing strategy
+
+The four pose classifiers are tested against synthetic 21-landmark hand fixtures
+(`gestures/hand/handPoseFixtures.ts`) rather than duplicating the same by-hand landmark
+construction four times — getting MediaPipe's finger-joint indices right by hand is exactly the
+kind of thing that silently drifts on a second and third copy-paste. `SwipeDetector` is tested
+with synthetic frames carrying controlled `velocity`/`timestampMs` values, so cooldown timing is
+deterministic without fake timers. `HandGestureRecognizer`'s priority order is tested directly
+(a fast-moving, pose-matching frame recognizes as swipe, not the pose it would otherwise match).
+`GestureInteractionBinding` is tested against a stub recognizer returning a fixed gesture — it
+verifies the binding's own logic (maps correctly, ignores `'none'`, calls `recognize()` exactly
+once per frame, stops after unmount), not re-testing classification the recognizer's own test
+file already covers.
+
+### Tooling / structure decisions worth flagging (new in Phase 5)
+
+- **`gestures/hand/handPoseFixtures.ts` has no `describe`/`it` blocks**, so Vitest doesn't pick
+  it up as a test file, even though it only exists to support other test files. Named without a
+  `.test.` segment specifically to make that distinction visible from the filename alone.
+- **`ShockwaveInteraction` and `FocusedForceInteraction` import from `gestures/hand/`**
+  (`SwipeDetector`, and the index-finger landmark index constants respectively) — a deliberate
+  exception to "interactions don't depend on gestures" as a blanket rule. Both imports are of
+  well-defined, exported utilities whose _concept_ genuinely belongs to both layers (what counts
+  as a swipe; which landmarks are the index finger's), not a layering violation — the same kind
+  of relationship every `interactions/particles/*.ts` file already has with `input/hand/HandFrame`.
 
 ## Planned structure (documented ahead of time, not yet created)
 
-| Directory                                  | Lands in | Responsibility                                                                 |
-| ------------------------------------------ | -------- | ------------------------------------------------------------------------------ |
-| `interactions/` (more)                     | Phase 4  | Gesture classification (pinch, grab) and more force mappings (vortex, repel)   |
-| `gpu/`                                     | Phase 5  | GPGPU simulation (render-target ping-pong, later WebGPU compute passes)        |
-| `postprocessing/`                          | Phase 6  | Bloom, tone mapping, FXAA, motion blur pass composition                        |
-| `simulations/*` (more)                     | Phase 7  | Additional modules: galaxy, fluid, smoke, boids, black hole                    |
-| `input/pose/`, `input/face/`, `input/eye/` | Phase 7+ | Additional `HumanInputProvider` implementations, same pattern as `input/hand/` |
-| `ui/` (more)                               | Phase 8  | Controls panel, full performance monitor, landing page                         |
+| Directory                                  | Lands in | Responsibility                                                                       |
+| ------------------------------------------ | -------- | ------------------------------------------------------------------------------------ |
+| `gestures/` (more)                         | Phase 6+ | Multi-hand gestures, two-handed interactions (e.g. pinch-to-scale the cloud)         |
+| `gpu/`                                     | Phase 5+ | GPGPU simulation (render-target ping-pong, later WebGPU compute passes)              |
+| `postprocessing/` (more)                   | Phase 6  | FXAA, motion blur, additional passes beyond the bloom pass already in `AetherCanvas` |
+| `simulations/*` (more)                     | Phase 7  | Additional modules: galaxy, fluid, smoke, boids, black hole                          |
+| `input/pose/`, `input/face/`, `input/eye/` | Phase 7+ | Additional `HumanInputProvider` implementations, same pattern as `input/hand/`       |
+| `ui/` (more)                               | Phase 8  | Controls panel, full performance monitor, landing page                               |
 
-`particles/`, `forces/`, `hand-tracking/` (now `input/`), a first pass at `interactions/`, and a
-first (debug-only) piece of `ui/` (`DebugOverlay`, added in the Phase 3 polish pass) have been
-removed from this table — they're real, implemented code now, documented above instead of here.
+`particles/`, `forces/`, `hand-tracking/` (now `input/`), `interactions/` (generic system plus
+six concrete interactions), `gestures/` (five recognized gestures), and a first (debug-only)
+piece of `ui/` (`DebugOverlay`) have all been removed from this table — they're real, implemented
+code now, documented above instead of here. What's left for gesture-driven interaction is
+specifically multi-hand support (see
+[Remaining work before GPU compute](#remaining-work-before-gpu-compute) at the end of this
+document) — single-hand gesture classification and the switching mechanism are both done.
 
 ## Render pipeline (current)
 
 ```
 main.tsx
-  └─ App.tsx                              (owns attractorTargetRef, shared below)
+  └─ App.tsx                              (owns the six Interaction instances + gesture recognizer)
        └─ SimulationEngineProvider         (owns one SimulationEngine; OUTSIDE the Canvas)
             └─ HumanInputSystem            (owns one HumanInputProvider; OUTSIDE the Canvas)
-                 ├─ Scene
-                 │    └─ AetherCanvas.tsx          (owns Canvas, camera, renderer, background)
-                 │         ├─ Lights.tsx
-                 │         └─ ContextBridge         (from useContextBridge, called in Scene)
-                 │              ├─ EngineStepper        (the only simulation useFrame)
-                 │              ├─ HandAttractorBinding  (writes frames -> attractorTargetRef)
-                 │              ├─ HandLandmarksRenderer (subscribes to 'onFrame'; points + skeleton)
-                 │              └─ ParticleSimulationView
-                 │                   └─ ParticleRenderer  (subscribes to 'stepped'; <points>)
-                 │                        (forces: Gravity, Drag, Attractor(attractorTargetRef))
-                 └─ DebugOverlay          (plain HTML sibling of Scene, NOT inside the Canvas)
+                 └─ InteractionManagerProvider (owns one InteractionManager; OUTSIDE the Canvas)
+                      ├─ InteractionInputBinding    (forwards frames -> manager.onInputFrame)
+                      ├─ InteractionKeyboardSwitcher (1-6 -> manager.activate(id))
+                      ├─ GestureInteractionBinding  (recognized gesture -> manager.activate(id))
+                      ├─ Scene
+                      │    └─ AetherCanvas.tsx       (owns Canvas, camera, renderer, background)
+                      │         ├─ Lights.tsx
+                      │         └─ ContextBridge      (from useContextBridge, called in Scene)
+                      │              ├─ EngineStepper        (the only simulation useFrame)
+                      │              ├─ HandLandmarksRenderer (subscribes to 'onFrame'; points + skeleton)
+                      │              └─ ParticleSimulationView
+                      │                   └─ ParticleRenderer  (subscribes to 'stepped'; <points>)
+                      │                        (forces: Gravity, Drag, + 6 interaction forces — one enabled)
+                      │                        (material: custom ShaderMaterial, velocity-driven size/color/glow)
+                      │              [EffectComposer > Bloom]  (sibling of the above, inside AetherCanvas)
+                      └─ DebugOverlay      (plain HTML sibling of Scene, NOT inside the Canvas;
+                                             reads InteractionManager directly, not bridged)
 ```
 
 `SimulationEngineProvider` and `HumanInputSystem` moved above `AetherCanvas` in the Phase 3
-polish pass — previously both were rendered as children of `AetherCanvas`, which worked for
-everything built through Phase 3's first pass (all of it lived inside the Canvas tree) but
-couldn't support `DebugOverlay`, a plain HTML element with no reason to be inside `<Canvas>`.
+polish pass; `InteractionManagerProvider` was added alongside them at that same level in v0.4,
+for the same reason — `InteractionKeyboardSwitcher` (a global keydown listener) and
+`DebugOverlay` (a plain HTML element) both need it and neither belongs inside `<Canvas>`.
+`GestureInteractionBinding` (Phase 5) joined the same level for the same reason again — it needs
+`HumanInputProvider` and `InteractionManager`, neither of which requires being inside the Canvas.
 `Scene` (in `App.tsx`) calls `useContextBridge(SimulationEngineContext, HumanInputContext)` and
 renders everything that needs R3F (`EngineStepper` and friends) inside the returned
 `ContextBridge` component, so they still see the same engine/provider instances despite
 `<Canvas>` mounting a separate React reconciler that plain context can't cross on its own.
-`AetherCanvas` itself is unchanged — still just a camera/renderer/lights surface with no idea any
-of this exists, exactly as designed in Phase 1.
+`InteractionManagerContext` is deliberately _not_ in that bridge list — nothing inside the
+Canvas tree reads it; each interaction's `.force` instance reaches `ParticleSimulationView` as
+an ordinary prop instead. `AetherCanvas` itself is unchanged — still just a camera/renderer/lights
+surface with no idea any of this exists, exactly as designed in Phase 1.
 
 Two independent per-frame sources feed the particle simulation without knowing about each
 other: `EngineStepper` (R3F's render loop, driving `Clock`/fixed timestep) and
 `MediaPipeHandsProvider`'s own detection loop (camera/ML cadence, driving `HandFrame` delivery,
-scheduled via `requestVideoFrameCallback` when available). `AttractorForce` only ever reads
-whatever `attractorTargetRef.current` last was, whenever the simulation happens to step — no
-synchronization between the two loops is needed beyond that.
+scheduled via `requestVideoFrameCallback` when available). Whichever interaction is currently
+active only ever reads whatever its own target ref (or, for Shockwave, its own trigger state)
+last held, whenever the simulation happens to step — no synchronization between the two loops is
+needed beyond that.
 
 `AetherCanvas` caps device pixel ratio at 2 (`RENDERER_CONFIG.maxDpr`) — uncapped DPR on a
 5K/Retina display multiplies fragment shader cost for no visible benefit past 2x, and that
 cost only grows as particle counts and postprocessing passes stack up in later phases.
+
+### Shader material and bloom (rendering pass, no new architecture)
+
+`ParticleRenderer`'s flat `pointsMaterial` from Phase 1 has been replaced with a custom
+`THREE.ShaderMaterial`: a soft circular glow (radial `smoothstep` falloff instead of a hard-edged
+square point sprite) blended from a cool color at rest to a hot color at speed, using additive
+blending so overlapping fast particles brighten each other. Point size and color both read a
+`velocity` attribute wired the same zero-copy way `position` already was — `buffers.velocities`
+was computed by the simulation since Phase 2 but never previously reached the renderer.
+`AetherCanvas` now renders through `@react-three/postprocessing`'s `EffectComposer` with a single
+`Bloom` pass, plus `ACESFilmicToneMapping` on the renderer, so the additively-blended particles
+actually glow instead of just being a brighter flat color, and bright highlights roll off instead
+of clipping to flat white. This is a rendering-quality change to existing seams (`ParticleRenderer`
+still only depends on `ParticleBuffers`; `AetherCanvas` still just owns the render surface) — no
+new context, provider, or cross-cutting abstraction was introduced.
+
+## Remaining work before GPU compute
+
+GPU compute is the next roadmapped phase (README's "Phase 5"; see the numbering note near the
+top of this document for why that's a different "Phase 5" than this document's Gesture
+Intelligence section), but a few things are worth finishing on the CPU side first, since they'd
+otherwise need re-doing against a GPU-backed simulation:
+
+- **Gesture classification is done** (this unit of work) — geometric pose classifiers for open
+  hand/closed fist/pinch/point, plus a motion-based swipe detector, all wired to
+  `InteractionManager.activate()` through `GestureInteractionBinding`. What's _not_ done yet:
+  - **Multi-hand support.** `MediaPipeHandsProvider` already accepts `maxHands` but `HandFrame`
+    still hard-codes tracking to one hand's worth of state. Two-handed gestures (e.g.
+    pinch-to-scale the whole cloud) would need `HandFrame` (or a sibling type) to carry more than
+    one hand — and `gestures/hand/` would need per-hand recognizer instances, not a shared one.
+  - **ML-based classification as an alternative to geometric heuristics.** The current pose
+    classifiers are distance comparisons, deliberately simple and explicitly documented as less
+    reliable at extreme hand rotations. A learned classifier (e.g. a small model trained on
+    landmark sequences) would be more robust but is a meaningfully bigger undertaking — worth
+    doing only if the geometric approach proves unreliable in actual use, not preemptively.
+  - **Gesture-specific tuning.** Pinch's distance threshold, swipe's speed/cooldown, and every
+    new force's strength constants are all documented as approximate, chosen without a camera to
+    calibrate against in this environment. Real hands will need real tuning.
+- **A visible interaction affordance beyond the debug overlay.** Right now, discovering that 1-6
+  or a specific gesture switches modes requires reading the README or the overlay. Some minimal
+  on-screen indicator for end users (not just developers) is Phase 8 polish territory, not
+  urgent, but worth tracking.
+- **Rendering pass is partially done, also out of order.** Custom particle shader, additive glow,
+  bloom, and ACES filmic tone mapping all ship today (see
+  [Shader material and bloom](#shader-material-and-bloom-rendering-pass-no-new-architecture)
+  above). HDR and motion blur remain unbuilt; FXAA specifically may turn out unnecessary once GPU
+  compute lands, since MSAA (`RENDERER_CONFIG.antialias`) already covers today's geometry and a
+  GPU-driven particle count/format change could change what antialiasing approach even applies.
+  Every bloom/glow tuning constant (threshold, intensity, radius, cool/hot colors) is documented
+  as approximate, chosen without a live rendering session to calibrate against — same caveat as
+  the gesture and force tuning constants above, worth a real visual pass once one is available.
+- **GPU readiness check.** `ParticleBuffers`, `Force`, and the `Interaction`→Force wiring were all
+  designed so a GPU-backed `ParticleSimulation` could be a drop-in replacement (see
+  [Zero-copy simulation → render data flow](#zero-copy-simulation--render-data-flow) in the
+  Phase 2 section) — but that assumption has never actually been exercised, and now needs to
+  hold up against six forces instead of three. Worth a small spike before committing to GPU
+  compute's full scope, to confirm the seam holds up in practice and not just on paper.

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createParticleBuffers } from '../ParticleBuffers'
 import { integrateSemiImplicitEuler } from '../../../engine/forces/integrate'
-import { AttractorForce, type ReadableRef } from './AttractorForce'
+import { AttractorForce } from './AttractorForce'
 import type { Vector3Tuple } from '../../../core/math/Vector3'
+import type { ReadableRef } from '../../../core/ReadableRef'
 
 function ref(value: Vector3Tuple | null): ReadableRef<Vector3Tuple | null> {
   return { current: value }
