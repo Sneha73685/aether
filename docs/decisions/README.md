@@ -16,6 +16,7 @@ engine does, not ahead of it.
 | [0004](./0004-gpu-backend.md)                   | `GpuParticleSimulation` as a second `Simulation` implementation via `GPUComputationRenderer` |
 | [0005](./0005-gesture-recognition-subsystem.md) | Gesture classification as a third, independent subsystem                                     |
 | [0006](./0006-rendering-pipeline.md)            | Custom particle shader, bloom, and ACES tone mapping                                         |
+| [0007](./0007-galaxy-simulation-module.md)      | Galaxy as the engine's second `Simulation` module, proving the architecture generalizes      |
 
 ## Adding a new ADR
 

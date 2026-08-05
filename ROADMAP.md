@@ -29,13 +29,20 @@ forward.
       FXAA is deferred and may turn out unnecessary now that particle counts scale via the GPU
       backend, since MSAA already covers today's geometry — see
       [`docs/rendering/`](./docs/rendering/README.md).
-- [ ] **Phase 7 — Physics behaviours**: galaxy, fluid, smoke, electric, magnetic, gravity, and
-      boids simulation modules, following the pattern `simulations/particles/` established.
+- [ ] **Phase 7 — Physics behaviours**: fluid, smoke, electric, magnetic, gravity, and boids
+      simulation modules remain; galaxy (below) is the first of this phase's modules, pulled
+      forward and done.
 - [ ] **Phase 8 — Polish**: landing page, on-screen controls, a fuller performance monitor beyond
       the current debug overlay, deployment.
 - [x] **Open source readiness**: `docs/` reference guides, ADRs, `ROADMAP.md`/`CHANGELOG.md`/
       `SECURITY.md`/`CODE_OF_CONDUCT.md`, issue and PR templates, consistency pass across all
       project documentation.
+- [x] **Project Atlas — galaxy simulation module**: the engine's second `Simulation` module
+      (`simulations/galaxy/`), pulled forward from Phase 7 to prove the architecture generalizes
+      beyond particles — spiral generation, a flat-rotation-curve orbital force, three
+      interactions, runtime `?simulation=galaxy` selection. `simulations/particles/**` untouched.
+      No GPU backend yet — see [`docs/galaxy/`](./docs/galaxy/README.md) and
+      [ADR-0007](./docs/decisions/0007-galaxy-simulation-module.md).
 
 Each phase is completed, verified, and documented before the next begins. See
 [Remaining work before v1.0](./ARCHITECTURE.md#remaining-work-before-v10) in `ARCHITECTURE.md`

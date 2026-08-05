@@ -30,9 +30,17 @@ Everything below is a baseline snapshot, not a sequence of releases.
   capability probing with graceful fallback.
 - **Open source readiness** — `docs/` reference documentation, Architecture Decision Records,
   `ROADMAP.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates.
+- **Galaxy simulation module (Project Atlas)** — the engine's second `Simulation` module,
+  `simulations/galaxy/`, proving the architecture generalizes beyond particles without changing
+  `SimulationEngine`, `Simulation`, `Interaction`, `InteractionManager`, `HumanInputProvider`, the
+  gesture system, or `src/simulations/particles/**` (untouched). Spiral galaxy generation
+  (exponential radial falloff, logarithmic arms, a central bulge), a flat-rotation-curve orbital
+  force with self-correcting tangential damping, three hand-driven interactions (gravity well,
+  compression, a traveling density wave), and runtime `?simulation=particles|galaxy` selection.
+  CPU only — see [`docs/galaxy/`](./docs/galaxy/README.md) for why a GPU backend is deferred.
 
 ### Known limitations
 
 See [`docs/benchmarks/README.md`](./docs/benchmarks/README.md) and
 [Remaining work before v1.0](./ARCHITECTURE.md#remaining-work-before-v10) — notably, no particle
-simulation benchmark numbers have been measured on real hardware yet.
+or galaxy simulation benchmark/visual numbers have been measured on real hardware yet.

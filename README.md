@@ -6,8 +6,10 @@ A browser-native real-time graphics and simulation engine you manipulate with yo
 
 Aether runs GPU-accelerated simulations in WebGL and drives them with real-time hand tracking
 from a webcam — no controllers, no markers, no external sensors. Particles are the first
-simulation module built on top of the engine; fluid, smoke, galaxy, and boids-style modules are
-meant to follow the same pattern. The goal is a system that feels like interacting with invisible
+simulation module built on top of the engine; a spiral galaxy is the second, built to prove the
+engine generalizes rather than being accidentally particle-shaped (see
+[Project Atlas](./docs/galaxy/README.md)). Fluid, smoke, and boids-style modules are meant to
+follow the same pattern next. The goal is a system that feels like interacting with invisible
 matter: attract it, repel it, spin it into a vortex, grab it.
 
 ## Why it exists
@@ -25,9 +27,10 @@ It's also built as a long-lived reference, not a weekend demo — strict typing,
 each structural choice was made, not just what the code does. See [`docs/`](./docs/README.md) and
 [`docs/decisions/`](./docs/decisions/README.md) for that reasoning in depth.
 
-> **Status:** Gesture recognition, a rendering pass, and a GPU simulation backend all ship today,
-> alongside the original CPU simulation and six interaction modes. See
-> [Feature status](#feature-status) below and [`ROADMAP.md`](./ROADMAP.md) for what's next.
+> **Status:** Gesture recognition, a rendering pass, a GPU simulation backend, and a second
+> simulation module (galaxy — Project Atlas) all ship today, alongside the original CPU particle
+> simulation and its six interaction modes. See [Feature status](#feature-status) below and
+> [`ROADMAP.md`](./ROADMAP.md) for what's next.
 
 ## Screenshots
 
@@ -36,20 +39,22 @@ to capture them from. Contributions welcome; see [`CONTRIBUTING.md`](./CONTRIBUT
 
 ## Feature status
 
-| Feature                       | Status  | Notes                                                                                                   |
-| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| CPU particle simulation       | Done    | The original backend — a `Float32Array`-based `Simulation` implementation                               |
-| GPU particle simulation       | Done    | `GPUComputationRenderer`-backed; runtime-selectable, graceful CPU fallback                              |
-| Hand tracking (MediaPipe)     | Done    | Provider-agnostic — a future pose/face/XR source can implement the same interface                       |
-| Gesture recognition           | Done    | Open hand, closed fist, pinch, point, swipe                                                             |
-| Interactions                  | Done    | Attract, repel, vortex, grab, shockwave, focus — one active at a time                                   |
-| Custom particle shader        | Done    | Soft glow, velocity-driven size/color, additive blending                                                |
-| Bloom & tone mapping          | Done    | `@react-three/postprocessing` bloom, ACES filmic tone mapping                                           |
-| Debug overlay                 | Done    | FPS, step time, active backend, hand status, gesture, active interaction                                |
-| Real hardware benchmarks      | Pending | This project has no GPU/browser to measure with — see [`docs/benchmarks/`](./docs/benchmarks/README.md) |
-| HDR / motion blur / FXAA      | Planned | See [`docs/rendering/`](./docs/rendering/README.md)                                                     |
-| Multi-hand gestures           | Planned | `HandFrame` currently tracks one hand                                                                   |
-| Additional simulation modules | Planned | Fluid, smoke, galaxy, boids — same `Simulation` pattern as particles                                    |
+| Feature                       | Status  | Notes                                                                                                                         |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| CPU particle simulation       | Done    | The original backend — a `Float32Array`-based `Simulation` implementation                                                     |
+| GPU particle simulation       | Done    | `GPUComputationRenderer`-backed; runtime-selectable, graceful CPU fallback                                                    |
+| Hand tracking (MediaPipe)     | Done    | Provider-agnostic — a future pose/face/XR source can implement the same interface                                             |
+| Gesture recognition           | Done    | Open hand, closed fist, pinch, point, swipe                                                                                   |
+| Interactions                  | Done    | Attract, repel, vortex, grab, shockwave, focus — one active at a time                                                         |
+| Custom particle shader        | Done    | Soft glow, velocity-driven size/color, additive blending                                                                      |
+| Bloom & tone mapping          | Done    | `@react-three/postprocessing` bloom, ACES filmic tone mapping                                                                 |
+| Debug overlay                 | Done    | FPS, step time, active backend, hand status, gesture, active interaction                                                      |
+| Galaxy simulation module      | Done    | Second `Simulation` module — orbital motion, spiral generation, 3 interactions. See [`docs/galaxy/`](./docs/galaxy/README.md) |
+| Real hardware benchmarks      | Pending | This project has no GPU/browser to measure with — see [`docs/benchmarks/`](./docs/benchmarks/README.md)                       |
+| HDR / motion blur / FXAA      | Planned | See [`docs/rendering/`](./docs/rendering/README.md)                                                                           |
+| Multi-hand gestures           | Planned | `HandFrame` currently tracks one hand                                                                                         |
+| Galaxy GPU backend            | Planned | See [`docs/galaxy/`](./docs/galaxy/README.md#why-theres-no-gpu-backend-yet)                                                   |
+| Additional simulation modules | Planned | Fluid, smoke, boids — same `Simulation` pattern as particles and galaxy                                                       |
 
 ## Architecture overview
 
@@ -115,6 +120,17 @@ Press **`d`** to toggle a small debug overlay showing FPS, simulation elapsed ti
 count, per-frame step cost and active backend (CPU/GPU), hand-tracking status, the recognized
 gesture, and the currently active interaction.
 
+### Try the galaxy module
+
+```
+http://localhost:5173/?simulation=galaxy
+```
+
+A spiral galaxy — central core, spiral arms, orbital motion, color by radius — with three
+interactions: Open hand distorts nearby orbits, Pinch compresses nearby stars, Swipe sends a
+density wave rippling outward. See [`docs/galaxy/`](./docs/galaxy/README.md) for the generation
+algorithm and every configurable parameter.
+
 ## Backend & benchmarking
 
 The particle simulation runs on one of two interchangeable backends, both implementing the same
@@ -164,7 +180,7 @@ list with links into the detail behind each item.
 ## Documentation
 
 - [`docs/`](./docs/README.md) — topic guides: architecture, input, interactions, rendering, GPU
-  backend, benchmarks
+  backend, galaxy module, benchmarks
 - [`docs/decisions/`](./docs/decisions/README.md) — Architecture Decision Records, one per major
   structural choice
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — the full, phase-by-phase engineering narrative

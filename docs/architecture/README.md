@@ -40,12 +40,14 @@ full reasoning behind each one.
 4. **`gestures/`** — classifies raw hand frames into named gestures (open hand, fist, pinch,
    point, swipe), consumed by the interaction layer to switch modes. See
    [`docs/interactions/`](../interactions/README.md#gesture-recognition).
-5. **`simulations/`** — the modules themselves. `particles/` is the first and, so far, only one;
-   it defines the pattern every future module (fluid, smoke, boids) follows: a typed state shape,
-   a class implementing `Simulation`, one or more renderers depending only on that state shape,
-   never on the simulation class. See [`docs/gpu/`](../gpu/README.md) and
-   [`docs/rendering/`](../rendering/README.md) for the two halves of that module's own story —
-   how its physics runs (CPU or GPU) and how its output gets drawn.
+5. **`simulations/`** — the modules themselves. `particles/` was the first, and defined the pattern
+   `galaxy/` (Project Atlas — see [`docs/galaxy/`](../galaxy/README.md)) then followed exactly,
+   proving it generalizes: a typed state shape, a class implementing `Simulation`, one or more
+   renderers depending only on that state shape, never on the simulation class. See
+   [`docs/gpu/`](../gpu/README.md) and [`docs/rendering/`](../rendering/README.md) for particles'
+   two halves of that story — how its physics runs (CPU or GPU) and how its output gets drawn —
+   and [`docs/galaxy/`](../galaxy/README.md) for the same story told for a second, structurally
+   different module.
 
 ## Guiding principles
 
@@ -69,5 +71,8 @@ The two most load-bearing:
 - Modifying how particles look? Start at [`docs/rendering/`](../rendering/README.md).
 - Modifying particle physics or scaling particle count? Start at
   [`docs/gpu/`](../gpu/README.md).
+- Modifying the galaxy module, or building a third simulation module of your own? Start at
+  [`docs/galaxy/`](../galaxy/README.md) — it's the clearest existing example of the pattern applied
+  to something other than particles.
 - Understanding _why_ a structural choice was made, not just what it is? Check
   [`docs/decisions/`](../decisions/README.md) for an ADR before assuming it needs to change.

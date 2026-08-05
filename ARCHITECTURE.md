@@ -1280,7 +1280,10 @@ sandbox has no real GPU either — the same "no live rendering session in this e
 limitation already documented repeatedly elsewhere in this file. What _is_ fully unit-tested,
 without any real WebGL: `computeTextureSize`, `detectGpuComputeSupport` (against a fake renderer
 object), `buildForceUniforms` (including the shockwave enabled/disabled clock-gating behavior),
-`parseRuntimeParticleConfig`, the six forces' new getters, and `createParticleSimulation`'s
+`parseRuntimeSimulationConfig` (named `parseRuntimeParticleConfig` at the time this section was
+written, before it also selected which simulation module to mount — see
+[Project Atlas](#project-atlas-the-galaxy-module) below), the six forces' new getters, and
+`createParticleSimulation`'s
 cpu/gpu/auto branching and fallback-on-failure behavior (against a fake `WebGLRenderer` whose
 `render`/`setRenderTarget` can be made to throw on demand).
 
@@ -1301,12 +1304,39 @@ the CPU path's tested-and-verified TypeScript does is a real, open question this
 cannot answer — flagged explicitly rather than assumed, the same honesty this document already
 applies to every visually-tuned constant that's never been seen rendered.
 
+## Project Atlas (the galaxy module)
+
+Aether's second simulation module — `src/simulations/galaxy/` — built to demonstrate the engine
+generalizes, not to extend it. `src/simulations/particles/**` is completely untouched by this
+work. Full depth lives in [`docs/galaxy/README.md`](docs/galaxy/README.md) (generation algorithm,
+rotation curve, interactions, configurable parameters) and
+[ADR-0007](docs/decisions/0007-galaxy-simulation-module.md) (the design decisions and rejected
+alternatives); this section is the short version.
+
+`GalaxyBuffers extends Kinematics` — the same shape `ParticleBuffers` uses — so
+`integrateSemiImplicitEuler` applies completely unmodified, the clearest single piece of reuse in
+the module. Four new `Force<GalaxyBuffers>` implementations port the _shape_ of existing particle
+forces' math (critically-damped springs, event-triggered decay pulses, Gaussian falloffs) without
+reusing the particle classes themselves, since `ParticleBuffers`/`GalaxyBuffers` are structurally
+identical but semantically distinct types. Three new `Interaction<HandFrame>` implementations
+mirror `AttractInteraction`/`GrabInteraction`/`ShockwaveInteraction`'s shapes exactly. No GPU
+backend — `GalaxySimulation` is written the same direct-`Simulation`-implementation shape
+`ParticleSimulation` had before particles' own GPU milestone existed; see
+[`docs/galaxy/README.md`](docs/galaxy/README.md#why-theres-no-gpu-backend-yet) for the concrete
+technical reason (galaxy needs a correlated, non-zero initial-velocity texture on top of position,
+which particles' GPU scatter never needed).
+
+`App.tsx` gained a `?simulation=particles|galaxy` runtime switch (`parseRuntimeSimulationConfig`,
+renamed from `parseRuntimeParticleConfig` — see the note earlier in this document), branching
+above `InteractionManagerProvider` so exactly one `Scene`/`GalaxyScene` and one
+`InteractionManager`/`HandGestureRecognizer` pairing is ever mounted, never both.
+
 ## Remaining work before v1.0
 
-Three of `ROADMAP.md`'s phases now have real, if each incomplete-in-a-documented-way,
-implementations: gesture classification, a rendering pass, and a GPU simulation backend — pulled
-forward and built out of their original numeric order (see the numbering note near the top of
-this document). What's left before an actual v1.0:
+Four of `ROADMAP.md`'s phases now have real, if each incomplete-in-a-documented-way,
+implementations: gesture classification, a rendering pass, a GPU simulation backend, and — pulled
+forward from Phase 7 as Project Atlas, the engine's first proof-of-generalization — the galaxy
+module. What's left before an actual v1.0:
 
 - **Gesture classification** — geometric pose classifiers for open hand/closed fist/pinch/point,
   plus a motion-based swipe detector, all wired to `InteractionManager.activate()` through
@@ -1363,3 +1393,22 @@ this document). What's left before an actual v1.0:
   - **WebGPU compute** (README's tech-stack table calls this out as later work) remains
     completely unstarted — the current GPU backend is WebGL2 fragment-shader compute via
     `GPUComputationRenderer`, not WebGPU.
+- **Galaxy module has no GPU backend and hasn't been visually verified in a real browser.** See
+  [Project Atlas](#project-atlas-the-galaxy-module) above and
+  [`docs/galaxy/README.md`](docs/galaxy/README.md) for the full design. Specifically still open:
+  - **No GPU backend**, deliberately deferred — see
+    [`docs/galaxy/README.md`](docs/galaxy/README.md#why-theres-no-gpu-backend-yet) for the
+    concrete technical reason (a correlated initial-velocity texture, not just position).
+  - **Not an N-body simulation** — stars don't attract each other; disk structure comes from the
+    rotation-curve force plus the initial spiral distribution alone. A deliberate, standard
+    real-time-graphics simplification (true N-body is O(n²)), not an oversight.
+  - **Differential-rotation winding is accepted, not solved.** Rotation speed is tuned slow enough
+    that it shouldn't be visually obvious across a normal interactive session, but this has never
+    been checked against a real screen.
+  - **A near-core numerical edge case** (a star tunneling through `r≈0` under compound forces in
+    one integration step) is tested for stability (finite, no `NaN`) but not fully eliminated —
+    softened, not solved.
+  - **Only the CPU-side orchestration and force math have been tested** (Vitest, no real WebGL
+    needed for a CPU-only module) — nothing about how the spiral actually _looks_ has been
+    confirmed, the same "no live rendering session in this environment" gap every visual constant
+    in this project already carries.

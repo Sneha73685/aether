@@ -18,6 +18,7 @@ duplicate it.
 | [`interactions/`](./interactions/README.md) | The interaction layer and gesture recognition — how tracked hands drive forces    |
 | [`rendering/`](./rendering/README.md)       | The particle shader, bloom, and tone-mapping pipeline                             |
 | [`gpu/`](./gpu/README.md)                   | The GPU-backed particle simulation and CPU/GPU backend selection                  |
+| [`galaxy/`](./galaxy/README.md)             | The galaxy simulation module — generation, orbital motion, interactions           |
 | [`benchmarks/`](./benchmarks/README.md)     | Performance characteristics, benchmark methodology, current bottlenecks           |
 | [`decisions/`](./decisions/README.md)       | Architecture Decision Records (ADRs) — why the major structural choices were made |
 
@@ -35,10 +36,12 @@ A few terms are used consistently across all of this documentation and the codeb
 knowing up front, since they're easy to conflate:
 
 - **Simulation** — a module implementing the engine's `Simulation` interface (`init`/`step`/
-  `reset`/`dispose`), registered with a `SimulationEngine`. Particles are the first one.
+  `reset`/`dispose`), registered with a `SimulationEngine`. Particles and galaxy (see
+  [`docs/galaxy/`](./galaxy/README.md)) are the two modules that exist today.
 - **Backend** — an interchangeable implementation of a simulation. The particle simulation has
   two: CPU (`ParticleSimulation`) and GPU (`GpuParticleSimulation`). "Backend" always means
-  "which implementation is computing the physics," never a server or network concept.
+  "which implementation is computing the physics," never a server or network concept. The galaxy
+  simulation has one backend (CPU) so far — see [`docs/galaxy/`](./galaxy/README.md#why-theres-no-gpu-backend-yet).
 - **Interaction** — a mode that translates tracked input into a simulation effect (e.g. Attract,
   Repel, Vortex). Exactly one is active at a time, coordinated by `InteractionManager`.
 - **Renderer** — an R3F component that reads a simulation's output and draws it (`ParticleRenderer`
