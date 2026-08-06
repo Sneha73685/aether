@@ -40,6 +40,7 @@ const FORCES_GLSL = /* glsl */ `
   uniform vec3 uAttractorTarget;
   uniform float uAttractorStrength;
   uniform float uAttractorDamping;
+  uniform float uAttractorRadius;
 
   uniform bool uRepelEnabled;
   uniform bool uRepelHasTarget;
@@ -89,8 +90,10 @@ const FORCES_GLSL = /* glsl */ `
     }
 
     if (uAttractorEnabled && uAttractorHasTarget) {
+      vec3 delta = uAttractorTarget - position;
       float dampingCoefficient = 2.0 * sqrt(uAttractorStrength) * uAttractorDamping;
-      accel += (uAttractorTarget - position) * uAttractorStrength - velocity * dampingCoefficient;
+      float envelope = exp(-dot(delta, delta) / (2.0 * uAttractorRadius * uAttractorRadius));
+      accel += (delta * uAttractorStrength - velocity * dampingCoefficient) * envelope;
     }
 
     if (uRepelEnabled && uRepelHasTarget) {
@@ -121,8 +124,13 @@ const FORCES_GLSL = /* glsl */ `
       vec3 delta = uGrabTarget - position;
       float squaredDistance = dot(delta, delta);
       if (squaredDistance <= uGrabRadius * uGrabRadius) {
+        // Soft edge over the radius's outer half — see GrabForce.ts's
+        // apply() and INNER_RADIUS_FRACTION for why this isn't a hard
+        // cutoff in strength, only in reach.
+        float distance = sqrt(squaredDistance);
+        float envelope = 1.0 - smoothstep(uGrabRadius * 0.5, uGrabRadius, distance);
         float dampingCoefficient = 2.0 * sqrt(uGrabStrength) * uGrabDamping;
-        accel += delta * uGrabStrength - velocity * dampingCoefficient;
+        accel += (delta * uGrabStrength - velocity * dampingCoefficient) * envelope;
       }
     }
 
@@ -141,8 +149,11 @@ const FORCES_GLSL = /* glsl */ `
         vec3 perp = offset - uFocusDirection * along;
         float perpDistanceSquared = dot(perp, perp);
         float twiceConeWidthSquared = 2.0 * uFocusConeWidth * uFocusConeWidth;
-        float falloff = exp(-perpDistanceSquared / twiceConeWidthSquared);
-        accel += uFocusDirection * (uFocusStrength * falloff);
+        float perpFalloff = exp(-perpDistanceSquared / twiceConeWidthSquared);
+        // Fades over the beam's outer 30% instead of a hard cutoff at
+        // uFocusMaxRange — see FocusedForce.ts's RANGE_FADE_START_FRACTION.
+        float rangeFalloff = 1.0 - smoothstep(uFocusMaxRange * 0.7, uFocusMaxRange, along);
+        accel += uFocusDirection * (uFocusStrength * perpFalloff * rangeFalloff);
       }
     }
 

@@ -13,9 +13,14 @@ export interface ShockwaveForceConfig {
   softening?: number
 }
 
-const DEFAULT_STRENGTH = 30
-const DEFAULT_DURATION_SECONDS = 0.6
-const DEFAULT_SOFTENING = 0.3
+// Tuned down slightly from the original 30 now that the rest of the
+// force system reads gentler — Shockwave should still clearly be the
+// biggest, punchiest burst of the six, just not so dominant it makes
+// every other interaction feel timid by comparison. A shorter duration
+// keeps it reading as a snappy pulse rather than a lingering push.
+const DEFAULT_STRENGTH = 24
+const DEFAULT_DURATION_SECONDS = 0.5
+const DEFAULT_SOFTENING = 0.4
 
 /** Current pulse state, as read by a GPU-backed simulation building shader
  * uniforms — see `ShockwaveForce.describeForGpu`. `origin`/`remainingFraction`

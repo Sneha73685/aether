@@ -12,29 +12,48 @@ export interface AttractorForceConfig {
   targetRef: ReadableRef<Vector3Tuple | null>
   /** Spring constant: larger pulls harder and settles faster. */
   strength?: number
-  /** Damping ratio. 1 = critically damped (approaches the target as fast
-   * as possible with no overshoot); less than 1 oscillates; more than 1
-   * is sluggish. Defaults to 1 deliberately — a naive proportional-only
-   * attraction paired with the simulation's own (much weaker, tuned for
-   * falling motion) DragForce would be badly underdamped and visibly
-   * overshoot/oscillate around the target, which is the opposite of
-   * "particles smoothly move toward the palm." Being self-contained
-   * means this force's smoothness doesn't depend on what else is
-   * configured alongside it. */
+  /** Damping ratio. 1 = critically damped (no overshoot); less than 1
+   * lets the spring visibly overshoot and settle back, which is what
+   * reads as "alive" rather than mechanically snapping onto the target.
+   * Defaults to a clearly (but not wildly) underdamped ~0.6 — around a
+   * 9-10% overshoot of a sudden step, settling within a couple of
+   * seconds — since the simulation's own DragForce also bleeds off
+   * energy alongside this force's damping term. */
   damping?: number
+  /** Gaussian falloff scale (world units): influence is strongest for
+   * particles near the target and fades continuously with distance —
+   * never a hard cutoff, so there's no boundary where particles switch
+   * from "pulled" to "ignored." Without this, the spring's own force
+   * (proportional to distance) actually grows *without bound* the
+   * farther a particle already is, so distant particles get yanked
+   * hardest and the entire cloud rushes to one point in lockstep — the
+   * opposite of "nearby particles react strongly, distant particles only
+   * slightly." Multiplying by a Gaussian centered on the target converts
+   * that into a genuinely local field: particles within roughly one
+   * `radius` of the target feel most of the pull, particles several
+   * radii out feel only a faint trace of it, matching how RepelForce and
+   * ShockwaveForce already fall off with distance (inverse-square)
+   * rather than growing with it. */
+  radius?: number
 }
+
+const DEFAULT_STRENGTH = 6
+const DEFAULT_DAMPING = 0.6
+const DEFAULT_RADIUS = 3
 
 export class AttractorForce implements Force<ParticleBuffers> {
   readonly id = 'attractor'
   enabled = true
   strength: number
   damping: number
+  radius: number
   private readonly targetRef: ReadableRef<Vector3Tuple | null>
 
   constructor(config: AttractorForceConfig) {
     this.targetRef = config.targetRef
-    this.strength = config.strength ?? 8
-    this.damping = config.damping ?? 1
+    this.strength = config.strength ?? DEFAULT_STRENGTH
+    this.damping = config.damping ?? DEFAULT_DAMPING
+    this.radius = config.radius ?? DEFAULT_RADIUS
   }
 
   /** Current target, or null when there's nothing to attract to. Exposed
@@ -51,18 +70,22 @@ export class AttractorForce implements Force<ParticleBuffers> {
 
     const [tx, ty, tz] = target
     const dampingCoefficient = 2 * Math.sqrt(this.strength) * this.damping
+    const twiceRadiusSquared = 2 * this.radius * this.radius
 
     for (let i = 0; i < buffers.count; i++) {
       const offset = i * 3
+      const dx = tx - buffers.positions[offset]
+      const dy = ty - buffers.positions[offset + 1]
+      const dz = tz - buffers.positions[offset + 2]
+      const distanceSquared = dx * dx + dy * dy + dz * dz
+      const envelope = Math.exp(-distanceSquared / twiceRadiusSquared)
+
       buffers.accelerations[offset] +=
-        (tx - buffers.positions[offset]) * this.strength -
-        buffers.velocities[offset] * dampingCoefficient
+        (dx * this.strength - buffers.velocities[offset] * dampingCoefficient) * envelope
       buffers.accelerations[offset + 1] +=
-        (ty - buffers.positions[offset + 1]) * this.strength -
-        buffers.velocities[offset + 1] * dampingCoefficient
+        (dy * this.strength - buffers.velocities[offset + 1] * dampingCoefficient) * envelope
       buffers.accelerations[offset + 2] +=
-        (tz - buffers.positions[offset + 2]) * this.strength -
-        buffers.velocities[offset + 2] * dampingCoefficient
+        (dz * this.strength - buffers.velocities[offset + 2] * dampingCoefficient) * envelope
     }
   }
 }

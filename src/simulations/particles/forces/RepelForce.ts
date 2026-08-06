@@ -39,8 +39,13 @@ export class RepelForce implements Force<ParticleBuffers> {
 
   constructor(config: RepelForceConfig) {
     this.targetRef = config.targetRef
-    this.strength = config.strength ?? 6
-    this.softening = config.softening ?? 0.3
+    this.strength = config.strength ?? 7
+    // Slightly rounder near-field than before — a small softening bump
+    // takes the edge off the point-blank spike so Repel reads as a firm
+    // push rather than a violent point discontinuity, while keeping the
+    // inverse-square shape (still much sharper up close than Attract's
+    // Gaussian) that makes it feel distinctly explosive.
+    this.softening = config.softening ?? 0.5
   }
 
   /** See AttractorForce.target for why this exists. */

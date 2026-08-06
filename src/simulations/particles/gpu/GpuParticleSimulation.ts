@@ -225,6 +225,7 @@ function initForceUniforms(uniforms: Record<string, IUniform>): void {
   uniforms.uAttractorTarget = { value: new Vector3() }
   uniforms.uAttractorStrength = { value: 0 }
   uniforms.uAttractorDamping = { value: 0 }
+  uniforms.uAttractorRadius = { value: 1 }
 
   uniforms.uRepelEnabled = { value: false }
   uniforms.uRepelHasTarget = { value: false }
@@ -291,6 +292,7 @@ function applyForceUniforms(
   ;(uniforms.uAttractorTarget.value as Vector3).fromArray(values.attractor.target)
   uniforms.uAttractorStrength.value = values.attractor.strength
   uniforms.uAttractorDamping.value = values.attractor.damping
+  uniforms.uAttractorRadius.value = values.attractor.radius
 
   uniforms.uRepelEnabled.value = values.repel.enabled
   uniforms.uRepelHasTarget.value = values.repel.hasTarget

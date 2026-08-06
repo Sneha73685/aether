@@ -58,9 +58,12 @@ export class VortexForce implements Force<ParticleBuffers> {
   constructor(config: VortexForceConfig) {
     this.targetRef = config.targetRef
     this.axisValue = normalize(config.axis ?? [0, 1, 0])
-    this.tangentialStrength = config.tangentialStrength ?? 4
-    this.inwardStrength = config.inwardStrength ?? 1.5
-    this.softening = config.softening ?? 0.5
+    // Slightly livelier spin, slightly less eager to collapse inward —
+    // reads as a wider, more sustained whirlpool instead of a tight,
+    // fast-tightening funnel, distinct from Grab's tight inward snap.
+    this.tangentialStrength = config.tangentialStrength ?? 4.5
+    this.inwardStrength = config.inwardStrength ?? 1.2
+    this.softening = config.softening ?? 0.6
   }
 
   /** See AttractorForce.target for why this exists. */

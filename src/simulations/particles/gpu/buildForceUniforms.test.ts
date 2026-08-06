@@ -49,13 +49,14 @@ describe('buildForceUniforms', () => {
 
   it('reports hasTarget: true and the live target once one is set', () => {
     const targetRef: { current: Vector3Tuple | null } = { current: [1, 2, 3] }
-    const attractor = new AttractorForce({ targetRef, strength: 5, damping: 0.8 })
+    const attractor = new AttractorForce({ targetRef, strength: 5, damping: 0.8, radius: 4 })
     const uniforms = buildForceUniforms([attractor], 1 / 60)
 
     expect(uniforms.attractor.hasTarget).toBe(true)
     expect(uniforms.attractor.target).toEqual([1, 2, 3])
     expect(uniforms.attractor.strength).toBe(5)
     expect(uniforms.attractor.damping).toBe(0.8)
+    expect(uniforms.attractor.radius).toBe(4)
   })
 
   it("includes vortex's normalized axis alongside its target", () => {

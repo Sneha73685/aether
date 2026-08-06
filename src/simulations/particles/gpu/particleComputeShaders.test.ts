@@ -18,6 +18,7 @@ const EXPECTED_FORCE_UNIFORMS = [
   'uAttractorTarget',
   'uAttractorStrength',
   'uAttractorDamping',
+  'uAttractorRadius',
   'uRepelEnabled',
   'uRepelHasTarget',
   'uRepelTarget',

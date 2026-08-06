@@ -14,6 +14,7 @@ export interface AttractInteractionConfig {
   minConfidence?: number
   strength?: AttractorForceConfig['strength']
   damping?: AttractorForceConfig['damping']
+  radius?: AttractorForceConfig['radius']
 }
 
 /**
@@ -41,6 +42,7 @@ export class AttractInteraction implements Interaction<HandFrame> {
       targetRef: this.targetRef,
       strength: config.strength,
       damping: config.damping,
+      radius: config.radius,
     })
     this.force.enabled = false
   }

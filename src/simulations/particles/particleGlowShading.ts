@@ -32,8 +32,13 @@ export const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
 `
 
 export const DEFAULT_BASE_SIZE = 0.16
-export const DEFAULT_SIZE_VELOCITY_SCALE = 0.02
-export const DEFAULT_SPEED_COLOR_SCALE = 0.15
+// Bumped up from 0.02/0.15 now that the interaction forces read locally
+// (radius-gated, soft-edged) rather than globally: speed genuinely varies
+// across the cloud in a single frame — particles caught by a hand vs. ones
+// drifting at rest — and a stronger size/color response to that speed is
+// what makes the local motion actually *visible* rather than uniform.
+export const DEFAULT_SIZE_VELOCITY_SCALE = 0.03
+export const DEFAULT_SPEED_COLOR_SCALE = 0.2
 export const DEFAULT_COOL_COLOR = '#5eead4'
 export const DEFAULT_HOT_COLOR = '#f0abfc'
 

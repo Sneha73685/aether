@@ -23,9 +23,19 @@ export interface FocusedForceConfig {
   maxRange?: number
 }
 
-const DEFAULT_STRENGTH = 10
-const DEFAULT_CONE_WIDTH = 0.8
-const DEFAULT_MAX_RANGE = 6
+const DEFAULT_STRENGTH = 9
+const DEFAULT_CONE_WIDTH = 0.75
+const DEFAULT_MAX_RANGE = 5.5
+/** Fraction of `maxRange` beyond which the beam's push fades smoothly to
+ * zero at the range boundary, instead of every particle inside maxRange
+ * feeling full push right up to a hard "off" edge. A particle drifting
+ * to the end of the beam fades out rather than snapping off. */
+const RANGE_FADE_START_FRACTION = 0.7
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1)
+  return t * t * (3 - 2 * t)
+}
 
 /**
  * A narrow directional push: particles near the aim axis, within range,
@@ -88,8 +98,10 @@ export class FocusedForce implements Force<ParticleBuffers> {
       const perpZ = tz - dirZ * along
       const perpDistanceSquared = perpX * perpX + perpY * perpY + perpZ * perpZ
 
-      const falloff = Math.exp(-perpDistanceSquared / twiceConeWidthSquared)
-      const magnitude = this.strength * falloff
+      const perpFalloff = Math.exp(-perpDistanceSquared / twiceConeWidthSquared)
+      const rangeFalloff =
+        1 - smoothstep(this.maxRange * RANGE_FADE_START_FRACTION, this.maxRange, along)
+      const magnitude = this.strength * perpFalloff * rangeFalloff
 
       buffers.accelerations[offset] += dirX * magnitude
       buffers.accelerations[offset + 1] += dirY * magnitude

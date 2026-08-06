@@ -27,6 +27,7 @@ export interface ForceUniformValues {
     target: Vector3Tuple
     strength: number
     damping: number
+    radius: number
   }
   repel: {
     enabled: boolean
@@ -143,8 +144,9 @@ export function buildForceUniforms(
           target: attractor.target ?? ZERO,
           strength: attractor.strength,
           damping: attractor.damping,
+          radius: attractor.radius,
         }
-      : { enabled: false, hasTarget: false, target: ZERO, strength: 0, damping: 0 },
+      : { enabled: false, hasTarget: false, target: ZERO, strength: 0, damping: 0, radius: 1 },
     repel: repel
       ? {
           enabled: repel.enabled,
