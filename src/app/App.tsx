@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useContextBridge } from '@react-three/drei'
 import { AetherCanvas } from '../scene/AetherCanvas'
 import { SimulationEngineProvider } from '../engine/react/SimulationEngineProvider'
@@ -26,12 +26,19 @@ import { CompressionInteraction } from '../interactions/galaxy/CompressionIntera
 import { DensityWaveInteraction } from '../interactions/galaxy/DensityWaveInteraction'
 import { GalaxySimulationView } from '../simulations/galaxy/GalaxySimulationView'
 import { GalacticRotationForce } from '../simulations/galaxy/forces/GalacticRotationForce'
+import { PredatorInteraction } from '../interactions/boids/PredatorInteraction'
+import { LeaderInteraction } from '../interactions/boids/LeaderInteraction'
+import { ScatterInteraction } from '../interactions/boids/ScatterInteraction'
+import { BoidsSimulationView } from '../simulations/boids/BoidsSimulationView'
+import { FlockingForce } from '../simulations/boids/forces/FlockingForce'
+import { BoundsForce } from '../simulations/boids/forces/BoundsForce'
 import { HandGestureRecognizer } from '../gestures/hand/HandGestureRecognizer'
 import type { Gesture } from '../gestures/Gesture'
 import { DebugOverlay } from '../ui/DebugOverlay'
 import type { Force } from '../engine/forces/Force'
 import type { ParticleBuffers } from '../simulations/particles/ParticleBuffers'
 import type { GalaxyBuffers } from '../simulations/galaxy/GalaxyBuffers'
+import type { BoidsBuffers } from '../simulations/boids/BoidsBuffers'
 import { parseRuntimeSimulationConfig } from './runtimeConfig'
 import type { ParticleSimulationBackend } from '../simulations/particles/gpu/createParticleSimulation'
 
@@ -81,6 +88,29 @@ const GALAXY_GESTURE_INTERACTION_MAP: Partial<Record<Gesture, string>> = {
   'open-hand': 'gravity-well',
   pinch: 'compression',
   swipe: 'density-wave',
+}
+
+/** The boids module's own keymap — three interactions, the same
+ * "sequential 1-3, not particles' key positions" reasoning
+ * `GALAXY_INTERACTION_KEYMAP` already documents. */
+const BOIDS_INTERACTION_KEYMAP = {
+  '1': 'predator',
+  '2': 'leader',
+  '3': 'scatter',
+}
+
+/** Open Hand -> flee (a predator appeared), Point -> follow a leader,
+ * Swipe -> scatter (break formation) — the boids module's gesture
+ * mapping, chosen to fit flocking behavior rather than reusing particles'
+ * or galaxy's gesture-to-interaction pairing. Closed Fist and Pinch have
+ * no boids interaction to map to and are simply absent, the same
+ * "unmapped gesture leaves the active interaction untouched" behavior
+ * `GESTURE_INTERACTION_MAP`/`GALAXY_GESTURE_INTERACTION_MAP` already rely
+ * on. */
+const BOIDS_GESTURE_INTERACTION_MAP: Partial<Record<Gesture, string>> = {
+  'open-hand': 'predator',
+  point: 'leader',
+  swipe: 'scatter',
 }
 
 interface SceneProps {
@@ -163,6 +193,38 @@ function GalaxyScene({ forces, starCount }: GalaxySceneProps) {
   )
 }
 
+interface BoidsSceneProps {
+  forces: Force<BoidsBuffers>[]
+  boidCount: number | undefined
+}
+
+/**
+ * The boids module's sibling of `Scene`/`GalaxyScene` — same
+ * AetherCanvas/ContextBridge/EngineStepper/HandLandmarksRenderer shape,
+ * kept as a genuinely separate component for the same "wait for a real
+ * limitation before genericizing" reasoning `GalaxyScene`'s doc comment
+ * already gives for not sharing this shape with `Scene`. `App()` renders
+ * exactly one of `Scene`/`GalaxyScene`/`BoidsScene`, never more than one.
+ */
+function BoidsScene({ forces, boidCount }: BoidsSceneProps) {
+  const ContextBridge = useContextBridge(SimulationEngineContext, HumanInputContext)
+
+  return (
+    <AetherCanvas>
+      {/* eslint-disable-next-line react-hooks/static-components -- see Scene's
+        identical comment above; the same useContextBridge memoization applies. */}
+      <ContextBridge>
+        <EngineStepper />
+        <HandLandmarksRenderer />
+        <BoidsSimulationView
+          forces={forces}
+          config={boidCount !== undefined ? { count: boidCount } : undefined}
+        />
+      </ContextBridge>
+    </AetherCanvas>
+  )
+}
+
 export function App() {
   // Created once and never reconstructed: App.tsx is the one place
   // concrete enough to know these six interactions exist and that each
@@ -187,9 +249,16 @@ export function App() {
     compression: new CompressionInteraction(),
     densityWave: new DensityWaveInteraction(),
   }))
-  // Shared between both modules — HandGestureRecognizer only ever
-  // produces a Gesture value, with no idea interactions (particle or
-  // galaxy) exist at all.
+  // Same reasoning again, for the boids module's three interactions (see
+  // interactions/boids/ and docs/boids/README.md).
+  const [boidsInteractions] = useState(() => ({
+    predator: new PredatorInteraction(),
+    leader: new LeaderInteraction(),
+    scatter: new ScatterInteraction(),
+  }))
+  // Shared between all three modules — HandGestureRecognizer only ever
+  // produces a Gesture value, with no idea which module's interactions
+  // exist at all.
   const [gestureRecognizer] = useState(() => new HandGestureRecognizer())
   // Written by GestureInteractionBinding, read by DebugOverlay's poll —
   // the same "shared ref, one writer, one poller" pattern already used
@@ -202,61 +271,99 @@ export function App() {
   // to change these.
   const [runtimeConfig] = useState(() => parseRuntimeSimulationConfig(window.location.search))
 
+  // A 3-way if/else, not a nested ternary, now that there are three
+  // modules to choose between — each branch renders exactly one
+  // Scene/GalaxyScene/BoidsScene paired with exactly one
+  // InteractionManagerProvider/HandGestureRecognizer pairing, the existing
+  // invariant every module has always respected.
+  let content: ReactNode
+  if (runtimeConfig.simulation === 'galaxy') {
+    content = (
+      <InteractionManagerProvider
+        createInteractions={() => Object.values(galaxyInteractions)}
+        initialActiveId="gravity-well"
+      >
+        <InteractionInputBinding />
+        <InteractionKeyboardSwitcher keymap={GALAXY_INTERACTION_KEYMAP} />
+        <GestureInteractionBinding
+          recognizer={gestureRecognizer}
+          gestureMap={GALAXY_GESTURE_INTERACTION_MAP}
+          latestGestureRef={latestGestureRef}
+        />
+        <GalaxyScene
+          forces={[
+            new GalacticRotationForce(),
+            galaxyInteractions.gravityWell.force,
+            galaxyInteractions.compression.force,
+            galaxyInteractions.densityWave.force,
+          ]}
+          starCount={runtimeConfig.count}
+        />
+        <DebugOverlay latestGestureRef={latestGestureRef} />
+      </InteractionManagerProvider>
+    )
+  } else if (runtimeConfig.simulation === 'boids') {
+    content = (
+      <InteractionManagerProvider
+        createInteractions={() => Object.values(boidsInteractions)}
+        initialActiveId="predator"
+      >
+        <InteractionInputBinding />
+        <InteractionKeyboardSwitcher keymap={BOIDS_INTERACTION_KEYMAP} />
+        <GestureInteractionBinding
+          recognizer={gestureRecognizer}
+          gestureMap={BOIDS_GESTURE_INTERACTION_MAP}
+          latestGestureRef={latestGestureRef}
+        />
+        <BoidsScene
+          forces={[
+            new FlockingForce(),
+            new BoundsForce(),
+            boidsInteractions.predator.force,
+            boidsInteractions.leader.force,
+            boidsInteractions.scatter.force,
+          ]}
+          boidCount={runtimeConfig.count}
+        />
+        <DebugOverlay latestGestureRef={latestGestureRef} />
+      </InteractionManagerProvider>
+    )
+  } else {
+    content = (
+      <InteractionManagerProvider
+        createInteractions={() => Object.values(particleInteractions)}
+        initialActiveId="attract"
+      >
+        <InteractionInputBinding />
+        <InteractionKeyboardSwitcher keymap={INTERACTION_KEYMAP} />
+        <GestureInteractionBinding
+          recognizer={gestureRecognizer}
+          gestureMap={GESTURE_INTERACTION_MAP}
+          latestGestureRef={latestGestureRef}
+        />
+        <Scene
+          forces={[
+            new GravityForce(),
+            new DragForce(),
+            particleInteractions.attract.force,
+            particleInteractions.repel.force,
+            particleInteractions.vortex.force,
+            particleInteractions.grab.force,
+            particleInteractions.shockwave.force,
+            particleInteractions.focus.force,
+          ]}
+          backend={runtimeConfig.backend}
+          particleCount={runtimeConfig.count}
+        />
+        <DebugOverlay latestGestureRef={latestGestureRef} />
+      </InteractionManagerProvider>
+    )
+  }
+
   return (
     <SimulationEngineProvider>
       <HumanInputSystem createProvider={() => new MediaPipeHandsProvider()}>
-        {runtimeConfig.simulation === 'galaxy' ? (
-          <InteractionManagerProvider
-            createInteractions={() => Object.values(galaxyInteractions)}
-            initialActiveId="gravity-well"
-          >
-            <InteractionInputBinding />
-            <InteractionKeyboardSwitcher keymap={GALAXY_INTERACTION_KEYMAP} />
-            <GestureInteractionBinding
-              recognizer={gestureRecognizer}
-              gestureMap={GALAXY_GESTURE_INTERACTION_MAP}
-              latestGestureRef={latestGestureRef}
-            />
-            <GalaxyScene
-              forces={[
-                new GalacticRotationForce(),
-                galaxyInteractions.gravityWell.force,
-                galaxyInteractions.compression.force,
-                galaxyInteractions.densityWave.force,
-              ]}
-              starCount={runtimeConfig.count}
-            />
-            <DebugOverlay latestGestureRef={latestGestureRef} />
-          </InteractionManagerProvider>
-        ) : (
-          <InteractionManagerProvider
-            createInteractions={() => Object.values(particleInteractions)}
-            initialActiveId="attract"
-          >
-            <InteractionInputBinding />
-            <InteractionKeyboardSwitcher keymap={INTERACTION_KEYMAP} />
-            <GestureInteractionBinding
-              recognizer={gestureRecognizer}
-              gestureMap={GESTURE_INTERACTION_MAP}
-              latestGestureRef={latestGestureRef}
-            />
-            <Scene
-              forces={[
-                new GravityForce(),
-                new DragForce(),
-                particleInteractions.attract.force,
-                particleInteractions.repel.force,
-                particleInteractions.vortex.force,
-                particleInteractions.grab.force,
-                particleInteractions.shockwave.force,
-                particleInteractions.focus.force,
-              ]}
-              backend={runtimeConfig.backend}
-              particleCount={runtimeConfig.count}
-            />
-            <DebugOverlay latestGestureRef={latestGestureRef} />
-          </InteractionManagerProvider>
-        )}
+        {content}
       </HumanInputSystem>
     </SimulationEngineProvider>
   )

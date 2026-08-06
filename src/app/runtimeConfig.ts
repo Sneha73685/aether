@@ -5,22 +5,24 @@ const VALID_BACKENDS: readonly ParticleSimulationBackend[] = ['cpu', 'gpu', 'aut
 /** Which simulation module `App.tsx` mounts. See `App.tsx`'s branch above
  * `InteractionManagerProvider` — exactly one is ever mounted at a time,
  * never both, respecting the single-`<Canvas>` guiding principle. */
-export type SimulationKind = 'particles' | 'galaxy'
-const VALID_SIMULATIONS: readonly SimulationKind[] = ['particles', 'galaxy']
+export type SimulationKind = 'particles' | 'galaxy' | 'boids'
+const VALID_SIMULATIONS: readonly SimulationKind[] = ['particles', 'galaxy', 'boids']
 
 export interface RuntimeSimulationConfig {
   /** Defaults to `'particles'`, so anyone not passing `?simulation=` sees
    * exactly the behavior this app has always had. */
   simulation: SimulationKind
-  /** Only meaningful when `simulation: 'particles'` — the galaxy module
-   * has no GPU backend yet (see `docs/galaxy/README.md` for why), so this
-   * is simply ignored when `simulation: 'galaxy'`. */
+  /** Only meaningful when `simulation: 'particles'` — neither galaxy nor
+   * boids has a GPU backend yet (see `docs/galaxy/README.md` and
+   * `docs/boids/README.md` for why), so this is simply ignored for either
+   * of those. */
   backend: ParticleSimulationBackend
-  /** Overrides the selected module's own default star/particle count
-   * (`DEFAULT_PARTICLE_SIMULATION_CONFIG.count` or
-   * `DEFAULT_GALAXY_SIMULATION_CONFIG.count`). `undefined` (not present
-   * in the URL, or not a valid positive integer) means "use that
-   * module's own default," not "zero." */
+  /** Overrides the selected module's own default star/particle/boid count
+   * (`DEFAULT_PARTICLE_SIMULATION_CONFIG.count`,
+   * `DEFAULT_GALAXY_SIMULATION_CONFIG.count`, or
+   * `DEFAULT_BOIDS_SIMULATION_CONFIG.count`). `undefined` (not present in
+   * the URL, or not a valid positive integer) means "use that module's own
+   * default," not "zero." */
   count: number | undefined
 }
 

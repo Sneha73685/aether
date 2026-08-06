@@ -13,6 +13,7 @@ describe('parseRuntimeSimulationConfig', () => {
   it('reads an explicit simulation param', () => {
     expect(parseRuntimeSimulationConfig('?simulation=particles').simulation).toBe('particles')
     expect(parseRuntimeSimulationConfig('?simulation=galaxy').simulation).toBe('galaxy')
+    expect(parseRuntimeSimulationConfig('?simulation=boids').simulation).toBe('boids')
   })
 
   it('is case-insensitive for the simulation param', () => {
