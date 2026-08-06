@@ -39,8 +39,30 @@ import type { Force } from '../engine/forces/Force'
 import type { ParticleBuffers } from '../simulations/particles/ParticleBuffers'
 import type { GalaxyBuffers } from '../simulations/galaxy/GalaxyBuffers'
 import type { BoidsBuffers } from '../simulations/boids/BoidsBuffers'
-import { parseRuntimeSimulationConfig } from './runtimeConfig'
+import { parseRuntimeSimulationConfig, type SimulationKind } from './runtimeConfig'
 import type { ParticleSimulationBackend } from '../simulations/particles/gpu/createParticleSimulation'
+import { StudioPage } from '../studio/StudioPage'
+import { HomeButton } from '../studio/HomeButton'
+
+/** What `App` is currently showing: the Studio launcher, or one of the
+ * three simulation modules. A superset of `SimulationKind` rather than a
+ * separate enum, since every simulation-kind value already means exactly
+ * "show that module" here too. */
+type StudioView = SimulationKind | 'studio'
+
+/** Whether the page URL named a simulation explicitly (`?simulation=...`,
+ * any value — even an invalid one, matching `parseRuntimeSimulationConfig`'s
+ * own "fall back to particles, don't throw" behavior). Read once, at
+ * load: this is what lets a direct link like
+ * `?simulation=galaxy&count=500000` keep skipping Studio and launching
+ * straight into the requested module with its overrides applied, exactly
+ * as it did before Studio existed — see `runtimeConfig.ts`. Deliberately
+ * *not* derived from `runtimeConfig.simulation` alone, since that field
+ * always has a value (defaults to `'particles'`) whether or not the URL
+ * actually asked for one. */
+function hasExplicitSimulationParam(search: string): boolean {
+  return new URLSearchParams(search).has('simulation')
+}
 
 /** Which keyboard key activates which registered interaction id — an
  * App-level composition choice, not baked into InteractionKeyboardSwitcher.
@@ -270,6 +292,31 @@ export function App() {
   // with a different ?simulation=/?backend=/?count= is the intended way
   // to change these.
   const [runtimeConfig] = useState(() => parseRuntimeSimulationConfig(window.location.search))
+  // The Studio launcher this milestone adds: which module (if any) is on
+  // screen. Starts on whatever a `?simulation=` URL param named — the
+  // pre-Studio deep-link behavior, preserved exactly — or on `'studio'`
+  // otherwise, so anyone arriving without URL params lands on the
+  // launcher instead of silently getting the particle module.
+  const [view, setView] = useState<StudioView>(() =>
+    hasExplicitSimulationParam(window.location.search) ? runtimeConfig.simulation : 'studio',
+  )
+  // Whether `runtimeConfig.backend`/`.count` still apply. True only for
+  // an initial direct URL launch (see `view`'s initializer above); false
+  // from the moment the user picks a card or hits Home, so a stale
+  // `?count=` from the original deep link can't silently carry over to a
+  // module reached by navigating rather than linking directly to it.
+  const [isDirectLaunch, setIsDirectLaunch] = useState(
+    () => view !== 'studio' && hasExplicitSimulationParam(window.location.search),
+  )
+
+  const handleSelectSimulation = (kind: SimulationKind) => {
+    setIsDirectLaunch(false)
+    setView(kind)
+  }
+  const handleGoHome = () => {
+    setIsDirectLaunch(false)
+    setView('studio')
+  }
 
   // A 3-way if/else, not a nested ternary, now that there are three
   // modules to choose between — each branch renders exactly one
@@ -277,7 +324,7 @@ export function App() {
   // InteractionManagerProvider/HandGestureRecognizer pairing, the existing
   // invariant every module has always respected.
   let content: ReactNode
-  if (runtimeConfig.simulation === 'galaxy') {
+  if (view === 'galaxy') {
     content = (
       <InteractionManagerProvider
         createInteractions={() => Object.values(galaxyInteractions)}
@@ -297,12 +344,12 @@ export function App() {
             galaxyInteractions.compression.force,
             galaxyInteractions.densityWave.force,
           ]}
-          starCount={runtimeConfig.count}
+          starCount={isDirectLaunch ? runtimeConfig.count : undefined}
         />
         <DebugOverlay latestGestureRef={latestGestureRef} />
       </InteractionManagerProvider>
     )
-  } else if (runtimeConfig.simulation === 'boids') {
+  } else if (view === 'boids') {
     content = (
       <InteractionManagerProvider
         createInteractions={() => Object.values(boidsInteractions)}
@@ -323,7 +370,7 @@ export function App() {
             boidsInteractions.leader.force,
             boidsInteractions.scatter.force,
           ]}
-          boidCount={runtimeConfig.count}
+          boidCount={isDirectLaunch ? runtimeConfig.count : undefined}
         />
         <DebugOverlay latestGestureRef={latestGestureRef} />
       </InteractionManagerProvider>
@@ -352,18 +399,30 @@ export function App() {
             particleInteractions.shockwave.force,
             particleInteractions.focus.force,
           ]}
-          backend={runtimeConfig.backend}
-          particleCount={runtimeConfig.count}
+          backend={isDirectLaunch ? runtimeConfig.backend : 'auto'}
+          particleCount={isDirectLaunch ? runtimeConfig.count : undefined}
         />
         <DebugOverlay latestGestureRef={latestGestureRef} />
       </InteractionManagerProvider>
     )
   }
 
+  // Studio itself mounts neither SimulationEngineProvider nor
+  // HumanInputSystem: the latter requests camera permission on mount
+  // (see HumanInputSystem's autoStart), which the launcher — a page
+  // nobody has chosen a simulation from yet — has no business triggering.
+  // Both mount only once `view` names an actual module, and unmount
+  // again (stopping the engine loop and the camera) when the user
+  // returns to Studio via HomeButton.
+  if (view === 'studio') {
+    return <StudioPage onSelect={handleSelectSimulation} />
+  }
+
   return (
     <SimulationEngineProvider>
       <HumanInputSystem createProvider={() => new MediaPipeHandsProvider()}>
         {content}
+        <HomeButton onClick={handleGoHome} />
       </HumanInputSystem>
     </SimulationEngineProvider>
   )
