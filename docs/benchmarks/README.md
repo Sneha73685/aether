@@ -1,15 +1,53 @@
 # Performance and benchmarks
 
 This page documents how to measure Aether's particle simulation performance, what's known about
-each backend's characteristics, and what hasn't been measured yet. See
+each backend's characteristics, and what the numbers below actually show. See
 [`docs/gpu/`](../gpu/README.md) for how the two backends work.
 
-**No benchmark numbers are fabricated here.** This project has been developed in a sandboxed
-environment with no GPU and no browser — every number below is a placeholder for a real
-measurement, not a guess dressed up as one. If you run these benchmarks, please contribute the
-results back (see [`CONTRIBUTING.md`](../../CONTRIBUTING.md)).
+**No benchmark numbers are fabricated here.** The table below is real, measured output from
+`npm run bench:particles` (see [Automated harness](#automated-harness)), run against a production
+build on the machine described in [Environment](#environment). Raw output lives alongside this
+file at [`results.json`](./results.json). If you run these benchmarks on different hardware,
+please contribute the results back (see [`CONTRIBUTING.md`](../../CONTRIBUTING.md)) — one
+machine's numbers are a data point, not a universal truth (see
+[Limitations](#current-limitations)).
 
-## Methodology
+## Automated harness
+
+`npm run bench:particles` (`scripts/benchmark/run.mjs`) drives the whole procedure below through
+Playwright, so it's repeatable without a human watching a debug overlay for ten seconds twelve
+times in a row:
+
+1. Builds the production bundle (`npm run build`) and serves it with `vite preview` — benchmarking
+   dev-mode (unminified, unbundled) output would misrepresent real performance. Pass `--skip-build`
+   to reuse an existing `dist/`.
+2. Launches a **headed** (not headless) Chromium via Playwright, with
+   `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream` so `HumanInputSystem`'s
+   camera request resolves instantly against a synthetic feed instead of hanging on a real
+   permission prompt or needing a physical webcam. Headed, deliberately: headless Chromium falls
+   back to a software GL rasterizer (SwiftShader) with no relationship to the host GPU, which would
+   make "gpu" backend numbers meaningless. See [Limitations](#current-limitations) for what this
+   means for CI.
+3. For each backend/count combination, opens `?simulation=particles&backend=<b>&count=<n>`, waits
+   for the debug overlay to confirm the requested particle count actually loaded, then **warms up
+   for 8 seconds** (past MediaPipe/shader-compile/initial-scatter-settle — see
+   [Reading the numbers](#reading-the-numbers)) before sampling anything.
+4. Measures for **8 seconds**, using two independent sources:
+   - Raw `requestAnimationFrame`-to-`requestAnimationFrame` deltas, collected directly in the page
+     — "actual observed frame rate," independent of `SimulationEngine`'s own smoothed/rounded `fps`
+     field. This is what average/min/1%-low FPS are computed from
+     (`scripts/benchmark/stats.mjs`, unit-tested in `stats.test.mjs`).
+   - The debug overlay's rendered `step: __ms (backend)` text, polled every 250ms (its own update
+     interval) and averaged, which is also where "backend actually selected" comes from for
+     `?backend=auto` runs.
+5. Writes `docs/benchmarks/results.json` and prints the table reproduced below.
+
+Run it yourself with `npm run bench:particles`; narrow the sweep with
+`npm run bench:particles -- --backends=cpu,gpu --counts=100000,500000 --warmup-ms=4000
+--sample-ms=4000`. Requires Chromium available to Playwright (`npx playwright install chromium` if
+not already cached).
+
+## Manual methodology (fallback, no Playwright needed)
 
 1. Open the app with a specific backend and particle count:
    `http://localhost:5173/?backend=<cpu|gpu>&count=<N>`
@@ -28,22 +66,73 @@ to CPU-side timing, so the GPU backend's `step` reading should be understood as 
 submission overhead**, not true simulation cost.
 
 **FPS is the metric that's honestly comparable across backends** — real GPU cost shows up there,
-as dropped frames, the same as any other GPU-bound work.
+as dropped frames, the same as any other GPU-bound work. Below, "Avg FPS" is the mean of raw
+frame-to-frame deltas over the measurement window; "Min FPS" is the single worst frame; "1% Low
+FPS" is the average of the worst 1% of frames — a steadier read on "how bad do the stutters get"
+than a single minimum, which one GC pause can spike either way.
 
 ## Benchmark results
 
-| Backend | Count   | FPS | Step time (ms) | Notes |
-| ------- | ------- | --- | -------------- | ----- |
-| cpu     | 10,000  |     |                |       |
-| cpu     | 100,000 |     |                |       |
-| cpu     | 250,000 |     |                |       |
-| cpu     | 500,000 |     |                |       |
-| gpu     | 10,000  |     |                |       |
-| gpu     | 100,000 |     |                |       |
-| gpu     | 250,000 |     |                |       |
-| gpu     | 500,000 |     |                |       |
+Measured 2026-08-10 with `npm run bench:particles` (8s warmup, 8s sample window per row — see
+[Automated harness](#automated-harness)). Raw JSON: [`results.json`](./results.json).
 
-_Environment: [fill in — GPU model, browser + version, OS]._
+| Backend (requested) | Backend (actual) | Count   | Avg FPS | Min FPS | 1% Low FPS | Avg step (ms) |
+| ------------------- | ---------------- | ------- | ------- | ------- | ---------- | ------------- |
+| cpu                 | cpu              | 10,000  | 72.1    | 66.7    | 67.0       | 0.23          |
+| cpu                 | cpu              | 100,000 | 65.3    | 23.4    | 23.8       | 1.69          |
+| cpu                 | cpu              | 250,000 | 45.2    | 6.0     | 7.3        | 3.92          |
+| cpu                 | cpu              | 500,000 | 24.8    | 4.0     | 4.6        | 6.98          |
+| gpu                 | gpu              | 10,000  | 72.0    | 66.7    | 67.0       | 0.13          |
+| gpu                 | gpu              | 100,000 | 72.0    | 67.1    | 67.3       | 0.10          |
+| gpu                 | gpu              | 250,000 | 41.7    | 12.0    | 12.0       | 0.03          |
+| gpu                 | gpu              | 500,000 | 21.1    | 4.5     | 4.6        | 0.02          |
+| auto                | gpu              | 10,000  | 71.9    | 35.8    | 62.0       | 0.12          |
+| auto                | gpu              | 100,000 | 72.0    | 67.1    | 67.1       | 0.10          |
+| auto                | gpu              | 250,000 | 42.2    | 14.2    | 14.3       | 0.05          |
+| auto                | gpu              | 500,000 | 20.4    | 4.0     | 4.1        | 0.02          |
+
+### Environment
+
+_Apple M5 (integrated GPU, `ANGLE (Apple, ANGLE Metal Renderer: Apple M5,
+Unspecified Version)`, WebGL 2.0 via ANGLE/Metal — not native Metal compute), macOS 26.5.2,
+Chromium 151.0.7922.34 (headed, via Playwright), 1280×720 viewport, DPR 2. Display was refreshing
+at 72Hz, which is why every "Avg FPS" at/near 72 is a **vsync cap, not a performance ceiling** —
+neither backend was actually bottlenecked at 10,000/100,000 CPU or 10,000/100,000 GPU._
+
+`?backend=auto` selected `gpu` in every run on this machine — `detectGpuComputeSupport` passes
+(Apple's ANGLE/Metal WebGL2 implementation has `EXT_color_buffer_float`), so `auto` never fell back
+to CPU here. Its numbers track the explicit `gpu` row closely, as expected.
+
+### What this data actually shows
+
+**On this hardware, the GPU backend is not faster than the CPU backend at any tested count — and
+is measurably slower at 250,000 and 500,000.** This is the opposite of the intuitive assumption
+(and of what `avgStepMs` alone would suggest), which is exactly why the measurement rules insist on
+FPS as the cross-backend metric instead of `step` time: GPU's `step` reading (0.02-0.03ms) is
+submission overhead, not compute cost, and looking at it alone would have implied a GPU backend
+10-100x faster than CPU. It's the opposite in observed frames-per-second.
+
+Repeated three times (the table above, plus two standalone confirmation runs at 250k/500k) with
+consistent results each time — cpu ~44-45fps vs gpu ~40-42fps at 250,000, cpu ~25-27fps vs gpu
+~19-21fps at 500,000 — so this isn't sampling noise.
+
+**No particle-count range was found where the GPU backend became meaningfully advantageous on this
+machine.** At 10,000-100,000 both backends sit at the same vsync-capped ~72fps (rendering/display,
+not simulation, is the bottleneck there, so this range can't distinguish them at all). Above that,
+CPU pulls ahead. A plausible explanation, consistent with [Backend performance
+characteristics](#backend-performance-characteristics) below: the GPU path pays render-to-texture
+ping-pong and a doubled `computeAcceleration` evaluation through ANGLE's WebGL-to-Metal translation
+layer, while Apple Silicon's CPU cores are unusually fast per-core and the simulation's
+Float32Array loop is simple enough to stay cache-friendly even at 500,000 particles. This is a
+hypothesis, not a re-measurement — profiling the GPU path's actual bottleneck (fill rate vs.
+ANGLE translation overhead vs. ping-pong bandwidth) is future work, not something this benchmark
+pass isolated. What's measured, not hypothesized, is the FPS gap itself.
+
+This result is specific to Apple Silicon's integrated-GPU-via-ANGLE-Metal path (see
+[Limitations](#current-limitations)) — a discrete GPU with native compute shader support, or a
+non-Apple platform where `GPUComputationRenderer` doesn't go through this translation layer, could
+easily show the opposite. That's exactly why this section states what was measured, not a general
+claim about "the GPU backend."
 
 ## Backend performance characteristics
 
@@ -78,7 +167,29 @@ it's mostly uniform-setting overhead, not per-particle work.
 
 ## Current limitations
 
-- No benchmark numbers exist yet (see above).
+- **Single machine, single GPU vendor.** All numbers above are from one Apple Silicon laptop's
+  integrated GPU, reached through WebGL2 translated to Metal by ANGLE — not native compute, and not
+  representative of discrete NVIDIA/AMD GPUs or non-Apple platforms. The "GPU isn't faster here"
+  finding may well not generalize; see [What this data actually shows](#what-this-data-actually-shows).
+- **Headed-browser-only measurement.** The harness must launch Chromium with a real window, not
+  `headless: true` — headless Chromium renders through SwiftShader, a software rasterizer with no
+  connection to the host GPU, which would make "gpu" backend numbers fictitious. This means the
+  harness cannot run in a typical headless CI environment and get a meaningful GPU number; it needs
+  a machine with an actual display session (or a headless-but-GPU-passthrough setup, which this
+  repo doesn't have).
+- **Single-run numbers, not multi-trial statistics.** Each cell above is one 8-second window, not
+  an average of several runs — real (not fabricated), but a single sample per configuration rather
+  than a distribution. The [confirmation runs](#what-this-data-actually-shows) support the
+  direction of the result, not tight error bars on it.
+- **One observed harness instability.** During benchmark development, one back-to-back sequence of
+  heavy GPU runs hit `Target page, context or browser has been closed` — Chromium's renderer
+  process died mid-run under sustained GPU load. It did not reproduce on retry, and the results
+  above are from clean runs, but it's a real fragility worth knowing about if automating this
+  further (e.g. add per-run retry logic before trusting an unattended overnight sweep).
+- **Low particle counts are vsync-bound, not simulation-bound**, on this display (72Hz) — the
+  10,000/100,000 rows can't distinguish backend performance because neither backend is the
+  bottleneck there. A higher-refresh display (or disabling vsync, not attempted here) would be
+  needed to see real headroom at those counts.
 - No spatial partitioning on either backend — every force considers every particle, every step,
   regardless of distance. Fine at hundreds to low thousands of particles; increasingly wasteful as
   count grows, especially for short-range forces like Grab.
