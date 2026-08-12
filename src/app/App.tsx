@@ -1,10 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { useContextBridge } from '@react-three/drei'
 import { AetherCanvas } from '../scene/AetherCanvas'
 import { SimulationEngineProvider } from '../engine/react/SimulationEngineProvider'
 import { SimulationEngineContext } from '../engine/react/SimulationEngineContext'
 import { EngineStepper } from '../engine/react/EngineStepper'
-import { ParticleSimulationView } from '../simulations/particles/ParticleSimulationView'
 import { GravityForce } from '../simulations/particles/forces/GravityForce'
 import { DragForce } from '../simulations/particles/forces/DragForce'
 import { HumanInputSystem } from '../input/react/HumanInputSystem'
@@ -24,12 +23,10 @@ import { FocusedForceInteraction } from '../interactions/particles/FocusedForceI
 import { GravityWellInteraction } from '../interactions/galaxy/GravityWellInteraction'
 import { CompressionInteraction } from '../interactions/galaxy/CompressionInteraction'
 import { DensityWaveInteraction } from '../interactions/galaxy/DensityWaveInteraction'
-import { GalaxySimulationView } from '../simulations/galaxy/GalaxySimulationView'
 import { GalacticRotationForce } from '../simulations/galaxy/forces/GalacticRotationForce'
 import { PredatorInteraction } from '../interactions/boids/PredatorInteraction'
 import { LeaderInteraction } from '../interactions/boids/LeaderInteraction'
 import { ScatterInteraction } from '../interactions/boids/ScatterInteraction'
-import { BoidsSimulationView } from '../simulations/boids/BoidsSimulationView'
 import { FlockingForce } from '../simulations/boids/forces/FlockingForce'
 import { BoundsForce } from '../simulations/boids/forces/BoundsForce'
 import { HandGestureRecognizer } from '../gestures/hand/HandGestureRecognizer'
@@ -43,6 +40,30 @@ import { parseRuntimeSimulationConfig, type SimulationKind } from './runtimeConf
 import type { ParticleSimulationBackend } from '../simulations/particles/gpu/createParticleSimulation'
 import { StudioPage } from '../studio/StudioPage'
 import { HomeButton } from '../studio/HomeButton'
+
+/** Each simulation module's view — GPU particle compute, galaxy N-body,
+ * and boids flocking are each nontrivial in their own right, and Studio
+ * only ever needs the one the user actually picked (or deep-linked to).
+ * Lazy-loading them keeps that code out of the bundle Studio itself
+ * needs to become interactive, mirroring the existing pattern of
+ * deferring @mediapipe/tasks-vision until HumanInputSystem actually
+ * starts (see MediaPipeHandsProvider). `.then` adapts each module's
+ * named export to the default export React.lazy requires. */
+const ParticleSimulationView = lazy(() =>
+  import('../simulations/particles/ParticleSimulationView').then((m) => ({
+    default: m.ParticleSimulationView,
+  })),
+)
+const GalaxySimulationView = lazy(() =>
+  import('../simulations/galaxy/GalaxySimulationView').then((m) => ({
+    default: m.GalaxySimulationView,
+  })),
+)
+const BoidsSimulationView = lazy(() =>
+  import('../simulations/boids/BoidsSimulationView').then((m) => ({
+    default: m.BoidsSimulationView,
+  })),
+)
 
 /** What `App` is currently showing: the Studio launcher, or one of the
  * three simulation modules. A superset of `SimulationKind` rather than a
@@ -421,7 +442,7 @@ export function App() {
   return (
     <SimulationEngineProvider>
       <HumanInputSystem createProvider={() => new MediaPipeHandsProvider()}>
-        {content}
+        <Suspense fallback={null}>{content}</Suspense>
         <HomeButton onClick={handleGoHome} />
       </HumanInputSystem>
     </SimulationEngineProvider>
