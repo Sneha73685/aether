@@ -8,7 +8,45 @@ predates changelog tracking, and is described narratively in [`ARCHITECTURE.md`]
 and [`ROADMAP.md`](./ROADMAP.md) rather than reconstructed here as a history of dated entries.
 Everything below is a baseline snapshot, not a sequence of releases.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-07
+
+First release: three simulations (Particle Playground, Atlas, Flock) behind the Studio launcher.
+See [ADR-0009](./docs/decisions/0009-release-hardening.md).
+
+### Added
+
+- URL-driven navigation. Refresh, deep links and browser Back/Forward work between the Studio and
+  each simulation, and the document title reflects the open simulation.
+- Loading state while a simulation's code downloads, and a recoverable error screen for chunk
+  download failures, missing WebGL 2, and render errors.
+- On-screen interaction mode bar for every simulation (touch-friendly, mirrors the number keys),
+  with live camera status including a clear notice when the camera is denied or unavailable.
+- `npm run smoke`: a Playwright browser smoke test of the full user journey with lifecycle-leak
+  instrumentation. It also runs in CI.
+- `vercel.json` deployment configuration (SPA fallback, immutable asset caching, camera
+  `Permissions-Policy`).
+- Re-measured particle benchmarks (`docs/benchmarks/results-2026-12-07.json`) and README
+  screenshots from real hardware.
+
+### Changed
+
+- The Studio no longer downloads Three.js and React Three Fiber: initial JavaScript is down from
+  327.7 KB to 63.7 KB gzip. The 3D stack is a separate cached chunk, prefetched on card hover or
+  focus.
+- Post-processing renders without 8× MSAA: 500,000 GPU particles went from 28.9 to 120 fps
+  (vsync) on the benchmark machine, with no visible difference.
+- The debug overlay's key hint matches each simulation's interaction count, and the overlay
+  starts hidden on narrow screens.
+
+### Fixed
+
+- ACES Filmic tone mapping is actually applied. `EffectComposer` was overriding the renderer
+  setting, so bright regions such as the galaxy core clipped to white.
+- Camera stream (and hand-landmark model) left running when a simulation was closed while camera
+  start-up was still in progress.
+- No WebGL 2 now shows an explanation instead of a silent black screen.
+
+## Pre-1.0 baseline
 
 ### Added
 

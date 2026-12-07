@@ -73,6 +73,58 @@ than a single minimum, which one GC pause can spike either way.
 
 ## Benchmark results
 
+### Current results (2026-12-07): after removing composer MSAA
+
+Measured with `npm run bench:particles` against the v1.0 production build, after
+`AetherCanvas`'s `EffectComposer` was switched from its library default of 8× MSAA to
+`multisampling={0}` and ACES Filmic tone mapping was moved into the composer chain (see
+[ADR-0009](../decisions/0009-release-hardening.md)). Same harness, same 8s warmup and 8s sample,
+same Apple M5 / Chromium 151 / 1280×720 at DPR 2 (render DPR capped at 1.5). Raw JSON:
+[`results-2026-12-07.json`](./results-2026-12-07.json).
+
+**This display refreshed at 120Hz** (the August run below was at 72Hz), so ~120 FPS is a vsync
+cap, not a ceiling. The two tables are directly comparable only where the August numbers fall
+well below 72.
+
+| Backend (requested) | Backend (actual) | Count   | Avg FPS | Min FPS | 1% Low FPS | Avg step (ms) |
+| ------------------- | ---------------- | ------- | ------- | ------- | ---------- | ------------- |
+| cpu                 | cpu              | 10,000  | 120.1   | 106.4   | 106.4      | 0.42          |
+| cpu                 | cpu              | 100,000 | 120.0   | 106.4   | 106.6      | 2.27          |
+| cpu                 | cpu              | 250,000 | 118.9   | 19.6    | 82.9       | 3.83          |
+| cpu                 | cpu              | 500,000 | 113.1   | 39.5    | 45.6       | 6.28          |
+| gpu                 | gpu              | 10,000  | 120.1   | 105.3   | 106.3      | 0.11          |
+| gpu                 | gpu              | 100,000 | 120.1   | 106.4   | 106.4      | 0.15          |
+| gpu                 | gpu              | 250,000 | 120.1   | 106.4   | 106.4      | 0.12          |
+| gpu                 | gpu              | 500,000 | 120.1   | 106.4   | 106.4      | 0.07          |
+| auto                | gpu              | 10,000  | 120.1   | 105.3   | 106.3      | 0.14          |
+| auto                | gpu              | 100,000 | 120.0   | 106.4   | 107.1      | 0.18          |
+| auto                | gpu              | 250,000 | 120.2   | 106.4   | 106.8      | 0.13          |
+| auto                | gpu              | 500,000 | 119.3   | 38.9    | 80.6       | 0.11          |
+
+**What changed and why.** The August conclusion that the GPU backend was slower than CPU at high
+counts turned out to be dominated by rendering, not simulation. The composer rendered every
+additive point sprite into a half-float target at 8 samples per pixel. That is the most
+expensive possible way to pay for heavy overdraw, and soft round sprites gain nothing visible
+from it. Isolated A/B on the same machine at 120Hz (vsync on, render DPR 1.5):
+
+| Scene (default unless noted) | 8× MSAA (before) | No MSAA (after) |
+| ---------------------------- | ---------------- | --------------- |
+| Particles, GPU, 500,000      | 28.9 fps         | 120 fps (vsync) |
+| Particles, GPU, 250,000      | 71.1 fps         | 120 fps (vsync) |
+| Particles / Atlas / Flock    | 120 fps (vsync)  | 120 fps (vsync) |
+
+With that cost removed, the GPU backend holds vsync at 500,000 particles (1% low 106 fps) while
+the CPU backend starts to stutter (1% low 46 fps). At this scale it is now the faster backend on
+this machine. Captures before and after were visually indistinguishable. Bloom itself (threshold
+0.2, intensity 1.5, mipmap blur) was left unchanged: its full-screen passes don't scale with
+particle count, and every default scene is vsync-bound with it enabled.
+
+The 1.5 DPR cap (`RENDERER_CONFIG.maxDpr`) was chosen from August measurements that included
+the MSAA cost. It was kept because it is still the cheapest fill-rate saving on high-DPI screens,
+and these results don't show it was wrong.
+
+### Historical results (2026-08-10)
+
 Measured 2026-08-10 with `npm run bench:particles` (8s warmup, 8s sample window per row — see
 [Automated harness](#automated-harness)). Raw JSON: [`results.json`](./results.json).
 
@@ -103,7 +155,7 @@ neither backend was actually bottlenecked at 10,000/100,000 CPU or 10,000/100,00
 (Apple's ANGLE/Metal WebGL2 implementation has `EXT_color_buffer_float`), so `auto` never fell back
 to CPU here. Its numbers track the explicit `gpu` row closely, as expected.
 
-### What this data actually shows
+### What the August data showed (superseded, see above)
 
 **On this hardware, the GPU backend is not faster than the CPU backend at any tested count — and
 is measurably slower at 250,000 and 500,000.** This is the opposite of the intuitive assumption

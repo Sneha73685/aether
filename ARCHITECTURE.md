@@ -1412,3 +1412,54 @@ module. What's left before an actual v1.0:
     needed for a CPU-only module) — nothing about how the spiral actually _looks_ has been
     confirmed, the same "no live rendering session in this environment" gap every visual constant
     in this project already carries.
+
+## v1.0 release hardening
+
+The release pass audited the whole app in a real browser for the first time end to end. It changed
+no simulation, force or interaction logic. The decisions are recorded in
+[ADR-0009](docs/decisions/0009-release-hardening.md). In summary:
+
+**App shell and bundle.** Everything that needs Three.js moved from `App.tsx` into
+`src/app/SimulationHost.tsx`, loaded with `React.lazy`. `App.tsx` now owns only the Studio,
+URL-driven routing (`/` and `?simulation=`, via `pushState`/`popstate`), a `Suspense` loading
+state (`SimulationLoading`) and an error boundary (`SimulationErrorBoundary`). The Studio entry
+chunk fell from 1,204.8 KB to 199.6 KB minified (327.7 KB to 63.7 KB gzip). React and the 3D
+vendor libraries are separate long-cacheable chunks (`vite.config.ts`).
+
+```
+index (9 KB) + react-vendor (190 KB)            ← Studio
+  └─ SimulationHost (71 KB) + three-vendor (970 KB)   ← on first launch / card hover
+       └─ vision_bundle (153 KB) + WASM + model       ← after camera permission
+```
+
+**Rendering.** `EffectComposer` silently overrode the renderer's ACES tone mapping, so tone
+mapping now runs as a `<ToneMapping>` effect in the composer. The composer's default 8× MSAA was
+the dominant cost under heavy additive overdraw and is now off. See
+[`docs/benchmarks/`](docs/benchmarks/README.md) for the before/after measurements (500,000 GPU
+particles: 28.9 → 120 fps, vsync-bound, on the documented machine).
+
+**Lifecycle.**
+
+- `MediaPipeHandsProvider` carries a session counter. A `stop()` during an in-flight `start()`
+  now makes that start release the camera stream and `HandLandmarker` it goes on to acquire,
+  instead of leaving them running. This could happen when a user leaves a simulation before
+  answering the permission prompt, or under StrictMode's double mount. Covered by three new unit
+  tests that fail against the previous code.
+- `SimulationHost` probes for WebGL 2 before mounting anything. React Three Fiber creates its
+  renderer asynchronously, so a context failure previously surfaced as an unhandled rejection: a
+  silent black screen with the camera still requested. Now the error boundary explains it.
+
+**Usability.** An on-screen `InteractionPanel` mirrors each module's keymap (usable by touch) and
+shows camera status, including a clear notice when the camera is denied or missing. This closes
+the "visible interaction affordance" item above. The debug overlay's key hint reflects the
+module's real interaction count (`[1-3]` for Atlas and Flock), and it starts hidden on narrow
+screens.
+
+**Verification.** `npm run smoke` (`scripts/smoke/run.mjs`) drives the production build through
+the full journey in headless Chromium. It instruments `getUserMedia`, WebGL context creation and
+release, and `requestAnimationFrame` to assert that leaving a simulation stops every camera track,
+releases its WebGL context and leaves no animation loop running, including across five
+open/close cycles. Several items listed above as unverified have now been seen running on real
+hardware (Apple M5, Chromium): the GPU backend, the galaxy and boids modules, and real benchmark
+numbers. Still open: a CPU-vs-GPU physics side-by-side, gesture tuning with real hands, and
+measurements on any non-Apple GPU.

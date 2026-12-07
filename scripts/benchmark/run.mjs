@@ -241,8 +241,11 @@ async function main() {
   let previewOutput = ''
   preview.stdout.on('data', (chunk) => (previewOutput += String(chunk)))
   preview.stderr.on('data', (chunk) => (previewOutput += String(chunk)))
+  let stoppingPreview = false
   preview.on('exit', (code) => {
-    if (code !== null && code !== 0) {
+    // Our own kill() at the end exits with SIGTERM (143); only report
+    // exits we didn't ask for.
+    if (!stoppingPreview && code !== null && code !== 0) {
       console.error(`Preview server exited early (code ${code}):\n${previewOutput}`)
     }
   })
@@ -303,6 +306,7 @@ async function main() {
     console.log(`Browser: Chromium ${browserVersion}`)
   } finally {
     await browser?.close()
+    stoppingPreview = true
     preview.kill()
   }
 }

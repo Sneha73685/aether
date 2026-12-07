@@ -10,6 +10,15 @@ import type { Gesture } from '../gestures/Gesture'
 
 const POLL_INTERVAL_MS = 250
 
+/** On narrow (typically touch) screens the HUD covers a large share of
+ * the scene and there's no "d" key to dismiss it, so it starts hidden
+ * there. Desktop keeps it visible by default — the benchmark harness
+ * (scripts/benchmark) reads its text. */
+function isInitiallyVisible(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
+  return !window.matchMedia('(max-width: 640px)').matches
+}
+
 interface DebugOverlayProps {
   /** Written by GestureInteractionBinding, polled here — see App.tsx.
    * Optional so this component stays usable/testable without a gesture
@@ -36,6 +45,10 @@ interface DebugOverlayStats {
   handVisible: boolean
   handConfidence: number
   activeInteractionId: string | null
+  /** How many interactions the current module registers — drives the
+   * `[1-N]` key hint, which differs per module (6 for particles, 3 for
+   * galaxy and boids). */
+  interactionCount: number
   gesture: Gesture
 }
 
@@ -64,6 +77,8 @@ function readStats(
       .map((sim) => sim.debugSummary?.backend)
       .find((value): value is string => typeof value === 'string') ?? null
 
+  const interactionState = interactionManager.getState()
+
   return {
     fps: engineStats.fps,
     elapsedSeconds: engineStats.elapsedSeconds,
@@ -73,7 +88,8 @@ function readStats(
     handStatus: provider.status,
     handVisible: handFrame.isVisible,
     handConfidence: handFrame.confidence,
-    activeInteractionId: interactionManager.getState().activeId,
+    activeInteractionId: interactionState.activeId,
+    interactionCount: interactionState.registeredIds.length,
     gesture,
   }
 }
@@ -125,7 +141,7 @@ export function DebugOverlay({ latestGestureRef }: DebugOverlayProps = {}) {
   const inputProvider = useHumanInputProvider()
   const interactionManager = useInteractionManager()
   const latestHandFrame = useRef<HandFrame>(EMPTY_HAND_FRAME)
-  const [visible, setVisible] = useState(true)
+  const [visible, setVisible] = useState(isInitiallyVisible)
   // Seeded with EMPTY_HAND_FRAME/'none' directly (not the refs' .current)
   // — reading a ref during render is flagged by eslint-plugin-react-hooks,
   // and at first render that's exactly what both refs hold anyway, since
@@ -185,7 +201,10 @@ export function DebugOverlay({ latestGestureRef }: DebugOverlayProps = {}) {
       </div>
       <div>{handLine}</div>
       <div>gesture: {stats.gesture}</div>
-      <div>interaction: {stats.activeInteractionId ?? 'none'} [1-6]</div>
+      <div>
+        interaction: {stats.activeInteractionId ?? 'none'}
+        {stats.interactionCount > 0 ? ` [1-${stats.interactionCount}]` : ''}
+      </div>
       <div style={HINT_STYLE}>[d] toggle</div>
     </div>
   )

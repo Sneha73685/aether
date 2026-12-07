@@ -1,0 +1,157 @@
+{
+  "timestamp": "2026-12-07T05:28:08.643Z",
+  "platform": {
+    "os": "darwin",
+    "arch": "arm64"
+  },
+  "browser": {
+    "name": "chromium",
+    "version": "151.0.7922.34"
+  },
+  "gpu": {
+    "vendor": "Google Inc. (Apple)",
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)",
+    "glVersion": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "deviceScaleFactor": 2,
+  "warmupMs": 8000,
+  "sampleMs": 8000,
+  "results": [
+    {
+      "requestedBackend": "cpu",
+      "actualBackend": "cpu",
+      "count": 10000,
+      "sampleCount": 972,
+      "avgFps": 120.08598749730868,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.38297872340218,
+      "avgFrameMs": 8.3273662551379,
+      "avgStepMs": 0.41875000000000023
+    },
+    {
+      "requestedBackend": "cpu",
+      "actualBackend": "cpu",
+      "count": 100000,
+      "sampleCount": 970,
+      "avgFps": 120.0391055229921,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.61175932280605,
+      "avgFrameMs": 8.330618556704103,
+      "avgStepMs": 2.265625
+    },
+    {
+      "requestedBackend": "cpu",
+      "actualBackend": "cpu",
+      "count": 250000,
+      "sampleCount": 965,
+      "avgFps": 118.89214695808592,
+      "minFps": 19.646365422396997,
+      "p1LowFps": 82.8704328222158,
+      "avgFrameMs": 8.410984455958548,
+      "avgStepMs": 3.834375
+    },
+    {
+      "requestedBackend": "cpu",
+      "actualBackend": "cpu",
+      "count": 500000,
+      "sampleCount": 917,
+      "avgFps": 113.0535555774316,
+      "minFps": 39.52569169960588,
+      "p1LowFps": 45.55416304441132,
+      "avgFrameMs": 8.845365321704449,
+      "avgStepMs": 6.275
+    },
+    {
+      "requestedBackend": "gpu",
+      "actualBackend": "gpu",
+      "count": 10000,
+      "sampleCount": 971,
+      "avgFps": 120.06182380225229,
+      "minFps": 105.26315789473684,
+      "p1LowFps": 106.2709966405412,
+      "avgFrameMs": 8.329042224504677,
+      "avgStepMs": 0.11250000000000004
+    },
+    {
+      "requestedBackend": "gpu",
+      "actualBackend": "gpu",
+      "count": 100000,
+      "sampleCount": 970,
+      "avgFps": 120.12086387957672,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.38297872340422,
+      "avgFrameMs": 8.324948453605176,
+      "avgStepMs": 0.15312500000000004
+    },
+    {
+      "requestedBackend": "gpu",
+      "actualBackend": "gpu",
+      "count": 250000,
+      "sampleCount": 969,
+      "avgFps": 120.06988587793708,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.3829787234001,
+      "avgFrameMs": 8.328482972130072,
+      "avgStepMs": 0.11875000000000005
+    },
+    {
+      "requestedBackend": "gpu",
+      "actualBackend": "gpu",
+      "count": 500000,
+      "sampleCount": 968,
+      "avgFps": 120.0590372951545,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.38297872340218,
+      "avgFrameMs": 8.329235537193162,
+      "avgStepMs": 0.06562500000000002
+    },
+    {
+      "requestedBackend": "auto",
+      "actualBackend": "gpu",
+      "count": 10000,
+      "sampleCount": 971,
+      "avgFps": 120.05440158272422,
+      "minFps": 105.26315789473684,
+      "p1LowFps": 106.27099664053708,
+      "avgFrameMs": 8.329557157560307,
+      "avgStepMs": 0.1375
+    },
+    {
+      "requestedBackend": "auto",
+      "actualBackend": "gpu",
+      "count": 100000,
+      "sampleCount": 970,
+      "avgFps": 120.00049484740143,
+      "minFps": 106.38297872340837,
+      "p1LowFps": 107.06932052161594,
+      "avgFrameMs": 8.333298969072166,
+      "avgStepMs": 0.17500000000000002
+    },
+    {
+      "requestedBackend": "auto",
+      "actualBackend": "gpu",
+      "count": 250000,
+      "sampleCount": 971,
+      "avgFps": 120.16285717817043,
+      "minFps": 106.38297872338778,
+      "p1LowFps": 106.84053992220785,
+      "avgFrameMs": 8.322039134915531,
+      "avgStepMs": 0.12500000000000006
+    },
+    {
+      "requestedBackend": "auto",
+      "actualBackend": "gpu",
+      "count": 500000,
+      "sampleCount": 962,
+      "avgFps": 119.2867594176139,
+      "minFps": 38.91050583657753,
+      "p1LowFps": 80.58547686012223,
+      "avgFrameMs": 8.38316008316628,
+      "avgStepMs": 0.10937500000000004
+    }
+  ]
+}

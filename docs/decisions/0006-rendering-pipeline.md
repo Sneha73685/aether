@@ -1,6 +1,6 @@
 # ADR-0006: Rendering pipeline
 
-**Status:** Accepted
+**Status:** Accepted. Amended by [ADR-0009](./0009-release-hardening.md): tone mapping moved into the composer chain, where it actually takes effect, and composer MSAA disabled.
 
 ## Context
 

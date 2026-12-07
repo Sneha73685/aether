@@ -3,6 +3,8 @@ import type { SimulationCatalogEntry } from './simulationCatalog'
 interface SimulationCardProps {
   entry: SimulationCatalogEntry
   onSelect: (entry: SimulationCatalogEntry) => void
+  /** Fired on pointer enter / focus of an available card only. */
+  onPreload?: () => void
 }
 
 /**
@@ -13,8 +15,9 @@ interface SimulationCardProps {
  * they have no `kind` to launch, so there's nothing a click or keypress
  * could legitimately do.
  */
-export function SimulationCard({ entry, onSelect }: SimulationCardProps) {
+export function SimulationCard({ entry, onSelect, onPreload }: SimulationCardProps) {
   const isAvailable = entry.status === 'available'
+  const handleIntent = isAvailable ? onPreload : undefined
 
   return (
     <button
@@ -24,6 +27,8 @@ export function SimulationCard({ entry, onSelect }: SimulationCardProps) {
       onClick={() => {
         onSelect(entry)
       }}
+      onPointerEnter={handleIntent}
+      onFocus={handleIntent}
       aria-label={isAvailable ? `Launch ${entry.name}` : `${entry.name} (coming soon)`}
     >
       <div className="studio-card__header">

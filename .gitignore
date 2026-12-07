@@ -23,3 +23,18 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files (Aether needs none today; never commit real ones)
+.env
+.env.*
+!.env.example
+
+# Deployment / tooling state
+.vercel
+*.tsbuildinfo
+
+# Browser test and benchmark artefacts (committed results live in docs/benchmarks/)
+test-results
+playwright-report
+/smoke-screenshots
+

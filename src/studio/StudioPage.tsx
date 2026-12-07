@@ -5,6 +5,10 @@ import './studio.css'
 
 interface StudioPageProps {
   onSelect: (kind: SimulationKind) => void
+  /** Called when the user shows intent to open an available card
+   * (pointer enter / focus), so the simulation chunk can start
+   * downloading before the click. Optional — Studio works without it. */
+  onPreload?: () => void
 }
 
 /**
@@ -16,26 +20,35 @@ interface StudioPageProps {
  * direct links and benchmarking (see `App.tsx`'s initial-view check) —
  * this page is the alternative, discoverable front door.
  */
-export function StudioPage({ onSelect }: StudioPageProps) {
+export function StudioPage({ onSelect, onPreload }: StudioPageProps) {
   const handleSelect = (entry: SimulationCatalogEntry) => {
     if (entry.kind === null) return
     onSelect(entry.kind)
   }
 
   return (
-    <div className="studio">
-      <div className="studio__intro">
+    <main className="studio">
+      <header className="studio__intro">
         <h1 className="studio__title">Aether Studio</h1>
         <p className="studio__subtitle">
           A browser-native real-time graphics and simulation engine you manipulate with your bare
           hands. Choose an experience to begin.
         </p>
-      </div>
+        <p className="studio__note">
+          Hand tracking uses your webcam and runs entirely in your browser — video never leaves your
+          device. Without a camera you can still orbit each scene with a mouse or touch.
+        </p>
+      </header>
       <div className="studio__grid">
         {SIMULATION_CATALOG.map((entry) => (
-          <SimulationCard key={entry.id} entry={entry} onSelect={handleSelect} />
+          <SimulationCard
+            key={entry.id}
+            entry={entry}
+            onSelect={handleSelect}
+            onPreload={onPreload}
+          />
         ))}
       </div>
-    </div>
+    </main>
   )
 }

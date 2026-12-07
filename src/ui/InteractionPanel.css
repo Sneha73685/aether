@@ -1,0 +1,105 @@
+.interaction-panel {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.interaction-panel__modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(10, 10, 18, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+
+.interaction-panel__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #94a3b8;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.interaction-panel__mode:hover {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.interaction-panel__mode[aria-pressed='true'] {
+  color: #f8fafc;
+  background: rgba(125, 211, 252, 0.16);
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.interaction-panel__mode:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 1px;
+}
+
+.interaction-panel__key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+}
+
+.interaction-panel__camera {
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  text-align: center;
+  background: rgba(10, 10, 18, 0.5);
+  border-radius: 999px;
+}
+
+.interaction-panel__camera--error {
+  color: #fca5a5;
+}
+
+/* Touch devices have no number keys, so the shortcut badges are noise. */
+@media (hover: none) {
+  .interaction-panel__key {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .interaction-panel__mode {
+    padding: 6px 10px;
+    font-size: 0.75rem;
+  }
+}

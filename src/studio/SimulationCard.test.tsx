@@ -70,4 +70,23 @@ describe('SimulationCard', () => {
 
     expect(onSelect).not.toHaveBeenCalled()
   })
+
+  it('requests a preload on hover/focus of an available card only', () => {
+    const onPreload = vi.fn()
+    const { unmount } = render(
+      <SimulationCard entry={AVAILABLE_ENTRY} onSelect={vi.fn()} onPreload={onPreload} />,
+    )
+    const button = screen.getByRole('button', { name: 'Launch Particle Playground' })
+    fireEvent.pointerEnter(button)
+    fireEvent.focus(button)
+    expect(onPreload).toHaveBeenCalledTimes(2)
+    unmount()
+
+    const comingSoonPreload = vi.fn()
+    render(
+      <SimulationCard entry={COMING_SOON_ENTRY} onSelect={vi.fn()} onPreload={comingSoonPreload} />,
+    )
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Tempest (coming soon)' }))
+    expect(comingSoonPreload).not.toHaveBeenCalled()
+  })
 })

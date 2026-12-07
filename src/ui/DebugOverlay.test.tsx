@@ -230,4 +230,18 @@ describe('DebugOverlay', () => {
       expect(screen.getByText(/particles:/)).toBeInTheDocument()
     })
   })
+
+  it('hints at exactly as many interaction keys as the module registers', async () => {
+    const manager = new InteractionManager<HandFrame>()
+    for (const id of ['predator', 'leader', 'scatter']) {
+      manager.register(createFakeInteraction(id))
+    }
+    manager.activate('leader')
+
+    renderOverlay(new SimulationEngine(), createFakeProvider(), manager)
+
+    await waitFor(() => {
+      expect(screen.getByText('interaction: leader [1-3]')).toBeInTheDocument()
+    })
+  })
 })

@@ -19,19 +19,31 @@ context; every feature mounts into this one surface.
 
 ```
 AetherCanvas
-  <Canvas dpr={[1, 2]} gl={{ toneMapping: ACESFilmicToneMapping }}>
+  <Canvas dpr={[1, 1.5]} gl={{ antialias: true }}>
     <Lights />
-    {children}                    — scene content: particles, hand landmarks
+    {children}                    — scene content: particles / stars / boids, hand landmarks
     <OrbitControls />
-    <EffectComposer>
+    <EffectComposer multisampling={0}>
       <Bloom mipmapBlur ... />
+      <ToneMapping mode={ACES_FILMIC} />
     </EffectComposer>
   </Canvas>
 ```
 
-Device pixel ratio is capped at 2 (`RENDERER_CONFIG.maxDpr`) — uncapped DPR on a 5K/Retina display
-multiplies fragment shader cost for no visible benefit past 2x, and that cost only grows as
-particle counts and post-processing passes stack up.
+Device pixel ratio is capped at 1.5 (`RENDERER_CONFIG.maxDpr`). The scene is fill-rate bound
+(additive sprites overdraw heavily), and that cost scales with DPR². See
+[`docs/benchmarks/`](../benchmarks/README.md).
+
+Two details of `@react-three/postprocessing` matter here (see
+[ADR-0009](../decisions/0009-release-hardening.md)):
+
+- **Tone mapping must be an effect in the composer chain.** `EffectComposer` forces
+  `gl.toneMapping = NoToneMapping` while mounted, so a renderer-level `toneMapping` is silently
+  discarded. Until v1.0 that meant no tone mapping was applied at all.
+- **Composer MSAA is off.** The library default is 8× MSAA on the composer's half-float target,
+  which multiplied the cost of every overdrawn sprite fragment. Turning it off took 500,000 GPU
+  particles from 28.9 to 120 fps on the benchmark machine, with no visible difference for soft
+  point sprites.
 
 ## The particle shader
 
@@ -56,6 +68,7 @@ The two renderers differ only in their _vertex_ shader — where position and ve
 | --------------------------------------------- | ----------------------------- |
 | Point size, size/speed scale, cool/hot color  | `particleGlowShading.ts`      |
 | Bloom threshold, smoothing, intensity, radius | `AetherCanvas.tsx`            |
+| Composer multisampling, tone-mapping mode     | `AetherCanvas.tsx`            |
 | Camera FOV/position, DPR cap, background      | `core/config/scene.config.ts` |
 
 Every visual constant here is documented in-code as approximate — chosen without a live rendering

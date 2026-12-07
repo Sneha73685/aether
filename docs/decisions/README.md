@@ -17,6 +17,8 @@ engine does, not ahead of it.
 | [0005](./0005-gesture-recognition-subsystem.md) | Gesture classification as a third, independent subsystem                                     |
 | [0006](./0006-rendering-pipeline.md)            | Custom particle shader, bloom, and ACES tone mapping                                         |
 | [0007](./0007-galaxy-simulation-module.md)      | Galaxy as the engine's second `Simulation` module, proving the architecture generalizes      |
+| [0008](./0008-boids-simulation-module.md)       | Boids as a third module with neighbour-driven (not single-target) dynamics                   |
+| [0009](./0009-release-hardening.md)             | v1.0 hardening: code-split simulation host, composer tone mapping, no composer MSAA          |
 
 ## Adding a new ADR
 

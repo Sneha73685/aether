@@ -8,6 +8,16 @@ vi.mock('@mediapipe/tasks-vision', () => ({
   HandLandmarker: { createFromOptions: vi.fn() },
 }))
 
+/** A promise plus its resolver, for pausing start() at a chosen await.
+ * (Promise.withResolvers would do, but CI runs Node 20 / ES2023 lib.) */
+function deferred() {
+  let resolve!: (value: unknown) => void
+  const promise = new Promise<unknown>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
 const EMPTY_RESULT = { landmarks: [], worldLandmarks: [], handednesses: [], handedness: [] }
 
 function makeHandResult(overrides: { x?: number; y?: number; z?: number; score?: number } = {}) {
@@ -126,6 +136,63 @@ describe('MediaPipeHandsProvider', () => {
     expect(close).toHaveBeenCalledOnce()
     expect(cancelAnimationFrame).toHaveBeenCalledOnce()
     expect(provider.status).toEqual({ phase: 'stopped' })
+  })
+
+  it('releases a camera stream granted after stop() was already called (user left mid-prompt)', async () => {
+    const permission = deferred()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(permission.promise as never)
+    const provider = new MediaPipeHandsProvider()
+    const startPromise = provider.start()
+
+    await provider.stop()
+    permission.resolve({ getTracks: () => [{ stop: trackStop }] })
+    await startPromise
+
+    expect(trackStop).toHaveBeenCalledOnce()
+    expect(HandLandmarker.createFromOptions).not.toHaveBeenCalled()
+    expect(provider.status).toEqual({ phase: 'stopped' })
+    expect(document.querySelectorAll('video')).toHaveLength(0)
+  })
+
+  it('closes a HandLandmarker that finishes loading after stop()', async () => {
+    const loading = deferred()
+    vi.mocked(HandLandmarker.createFromOptions).mockReturnValue(loading.promise as never)
+    const provider = new MediaPipeHandsProvider()
+    const startPromise = provider.start()
+    await vi.waitFor(() => {
+      expect(HandLandmarker.createFromOptions).toHaveBeenCalled()
+    })
+
+    await provider.stop()
+    loading.resolve({ detectForVideo, close })
+    await startPromise
+
+    expect(trackStop).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
+    expect(provider.status).toEqual({ phase: 'stopped' })
+  })
+
+  it('survives a StrictMode-style start -> stop -> start with exactly one live stream', async () => {
+    const streams: { stop: ReturnType<typeof vi.fn> }[] = []
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementation(() => {
+      const track = { stop: vi.fn() }
+      streams.push(track)
+      return Promise.resolve({ getTracks: () => [track] } as never)
+    })
+    const provider = new MediaPipeHandsProvider()
+
+    const first = provider.start()
+    await provider.stop()
+    const second = provider.start()
+    await Promise.all([first, second])
+
+    expect(streams).toHaveLength(2)
+    expect(streams[0].stop).toHaveBeenCalledOnce()
+    expect(streams[1].stop).not.toHaveBeenCalled()
+    expect(provider.status).toEqual({ phase: 'running' })
+
+    await provider.stop()
+    expect(streams[1].stop).toHaveBeenCalledOnce()
   })
 
   it('stop() before start() is a safe no-op', async () => {

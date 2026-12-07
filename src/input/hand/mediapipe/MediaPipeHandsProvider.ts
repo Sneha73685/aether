@@ -53,6 +53,12 @@ function createHiddenVideoElement(): HTMLVideoElement {
   return video
 }
 
+function stopStream(stream: MediaStream): void {
+  stream.getTracks().forEach((track) => {
+    track.stop()
+  })
+}
+
 function toHandedness(categoryName: string | undefined, mirrored: boolean): Handedness {
   if (categoryName !== 'Left' && categoryName !== 'Right') return 'unknown'
   const isLeft = categoryName === 'Left'
@@ -91,6 +97,14 @@ export class MediaPipeHandsProvider implements HumanInputProvider<HandFrame> {
   private rafId: number | null = null
   private videoFrameCallbackId: number | null = null
   private previousFrame: HandFrame = EMPTY_HAND_FRAME
+  /** Incremented by every start() and stop(). start() awaits several
+   * slow, user-gated steps (camera permission, WASM + model download); if
+   * stop() runs in the middle — the user leaves the simulation before
+   * granting permission, or React StrictMode's mount -> unmount -> mount
+   * — the in-flight start() sees a newer session after its next await and
+   * releases what it acquired instead of resurrecting a camera nobody is
+   * listening to anymore. */
+  private session = 0
 
   private readonly frameListeners = new Set<(frame: HandFrame) => void>()
   private readonly statusListeners = new Set<(status: HumanInputStatus) => void>()
@@ -117,15 +131,23 @@ export class MediaPipeHandsProvider implements HumanInputProvider<HandFrame> {
 
   async start(): Promise<void> {
     if (this._status.phase === 'starting' || this._status.phase === 'running') return
+    const session = ++this.session
+    const isCurrent = () => session === this.session
     this.setStatus({ phase: 'starting' })
 
     try {
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user' },
       })
+      if (!isCurrent()) {
+        stopStream(stream)
+        return
+      }
+      this.mediaStream = stream
       this.videoElement = createHiddenVideoElement()
-      this.videoElement.srcObject = this.mediaStream
+      this.videoElement.srcObject = stream
       await this.videoElement.play()
+      if (!isCurrent()) return
 
       // Dynamically imported so @mediapipe/tasks-vision's JS (and the
       // WASM/model it then fetches) isn't part of the app's initial
@@ -134,31 +156,42 @@ export class MediaPipeHandsProvider implements HumanInputProvider<HandFrame> {
       const { FilesetResolver, HandLandmarker: HandLandmarkerClass } =
         await import('@mediapipe/tasks-vision')
       const fileset = await FilesetResolver.forVisionTasks(WASM_FILESET_URL)
+      if (!isCurrent()) return
       const handLandmarkerOptions = {
         runningMode: 'VIDEO' as const,
         numHands: this.maxHands,
         minHandDetectionConfidence: this.minHandDetectionConfidence,
         minTrackingConfidence: this.minTrackingConfidence,
       }
+      let landmarker: HandLandmarker
       try {
-        this.handLandmarker = await HandLandmarkerClass.createFromOptions(fileset, {
+        landmarker = await HandLandmarkerClass.createFromOptions(fileset, {
           ...handLandmarkerOptions,
           baseOptions: { modelAssetPath: HAND_LANDMARKER_MODEL_URL, delegate: 'GPU' },
         })
       } catch {
+        if (!isCurrent()) return
         // The GPU delegate fails to initialize on a non-trivial slice of
         // real-world browser/GPU combinations. Falling back to CPU means
         // those users get working (if somewhat slower) hand tracking
         // instead of a permanently broken one.
-        this.handLandmarker = await HandLandmarkerClass.createFromOptions(fileset, {
+        landmarker = await HandLandmarkerClass.createFromOptions(fileset, {
           ...handLandmarkerOptions,
           baseOptions: { modelAssetPath: HAND_LANDMARKER_MODEL_URL, delegate: 'CPU' },
         })
       }
+      if (!isCurrent()) {
+        landmarker.close()
+        return
+      }
+      this.handLandmarker = landmarker
 
       this.setStatus({ phase: 'running' })
       this.scheduleNextDetection()
     } catch (error) {
+      // A superseded start() has nothing left to report: stop() already
+      // released this session's resources and set the status.
+      if (!isCurrent()) return
       this.releaseResources()
       this.setStatus({ phase: 'error', error })
       throw error
@@ -166,6 +199,7 @@ export class MediaPipeHandsProvider implements HumanInputProvider<HandFrame> {
   }
 
   stop(): Promise<void> {
+    this.session++
     if (this._status.phase !== 'idle' && this._status.phase !== 'stopped') {
       this.releaseResources()
       this.setStatus({ phase: 'stopped' })
@@ -287,9 +321,7 @@ export class MediaPipeHandsProvider implements HumanInputProvider<HandFrame> {
       this.videoElement.cancelVideoFrameCallback(this.videoFrameCallbackId)
       this.videoFrameCallbackId = null
     }
-    this.mediaStream?.getTracks().forEach((track) => {
-      track.stop()
-    })
+    if (this.mediaStream) stopStream(this.mediaStream)
     this.mediaStream = null
     if (this.videoElement) {
       this.videoElement.srcObject = null
