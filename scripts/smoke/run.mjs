@@ -248,10 +248,15 @@ async function main() {
   }
   if (args.screenshots) await mkdir(args.screenshots, { recursive: true })
 
-  const preview = spawn('npx', ['vite', 'preview', '--port', String(args.port), '--strictPort'], {
-    cwd: REPO_ROOT,
-    stdio: 'pipe',
-  })
+  // Vite's own entry script under the current Node, not `npx vite`: on
+  // Linux, killing an npx wrapper doesn't reliably reach the server it
+  // spawned, and the orphan's open pipes keep this script from exiting.
+  const viteBin = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js')
+  const preview = spawn(
+    process.execPath,
+    [viteBin, 'preview', '--port', String(args.port), '--strictPort'],
+    { cwd: REPO_ROOT, stdio: 'ignore' },
+  )
   const baseUrl = `http://localhost:${args.port}`
   const browser = await chromium.launch({ headless: !args.headed, args: BROWSER_ARGS })
 
@@ -501,7 +506,9 @@ async function main() {
 
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
-  if (failed.length) process.exit(1)
+  // Explicit exit: nothing should be left running, but a lingering handle
+  // must not turn a finished run into a hung CI job.
+  process.exit(failed.length ? 1 : 0)
 }
 
 main().catch((error) => {
