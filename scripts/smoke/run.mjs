@@ -368,6 +368,33 @@ async function main() {
     check('Direct URL: invalid module falls back to particles', true)
     const spaFallback = await fetch(`${baseUrl}/some/deep/path`)
     check('Server: unknown path still serves the app (SPA fallback)', spaFallback.ok)
+
+    // Branding: every icon the page and manifest reference is served as the
+    // right type (not the SPA fallback's HTML), and the manifest parses.
+    const iconHrefs = await page.evaluate(() =>
+      [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map(
+        (link) => link.getAttribute('href'),
+      ),
+    )
+    const manifestHref = await page.evaluate(() =>
+      document.querySelector('link[rel="manifest"]')?.getAttribute('href'),
+    )
+    const manifest = manifestHref ? await (await fetch(`${baseUrl}${manifestHref}`)).json() : null
+    const assetUrls = [...iconHrefs, ...(manifest?.icons ?? []).map((icon) => icon.src)]
+    const badAssets = []
+    for (const href of assetUrls) {
+      const res = await fetch(`${baseUrl}${href}`)
+      const type = res.headers.get('content-type') ?? ''
+      if (!res.ok || !/image\//.test(type)) badAssets.push(`${href} (${res.status} ${type})`)
+    }
+    check(
+      'Branding: favicon, touch icon and manifest icons all served as images',
+      assetUrls.length >= 5 && badAssets.length === 0,
+      badAssets.join(', ') || `${assetUrls.length} assets`,
+    )
+    check('Branding: manifest names the app Aether', manifest?.name === 'Aether Studio')
+    const faviconSvg = await (await fetch(`${baseUrl}/favicon.svg`)).text()
+    check('Branding: no scaffold (Vite) logo in favicon', !faviconSvg.includes('#863bff'))
     await direct.close()
 
     // 16. Repeated open/close cycles: leaks accumulate, so loop.

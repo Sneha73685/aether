@@ -46,9 +46,16 @@ export default tseslint.config(
     // `expect(obj.method).toHaveBeenCalled()` extracts an unbound method
     // reference by design — the rule's `this`-loss concern doesn't apply
     // to spy assertions. Standard exception for test files.
+    //
+    // `renderer.scene.children[0].instance as Points` (and similar) is how
+    // @react-three/test-renderer hands back the real Three.js object it
+    // created; the instance genuinely was constructed by that class, the
+    // test-renderer's typing just can't say so. Added to strictTypeChecked
+    // in typescript-eslint 8.74 — still enforced for all non-test code.
     files: ['**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/unbound-method': 'off',
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
     },
   },
   prettier,

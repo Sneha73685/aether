@@ -8,6 +8,35 @@ predates changelog tracking, and is described narratively in [`ARCHITECTURE.md`]
 and [`ROADMAP.md`](./ROADMAP.md) rather than reconstructed here as a history of dated entries.
 Everything below is a baseline snapshot, not a sequence of releases.
 
+## [1.0.1] - 2026-12-07
+
+### Fixed
+
+- Browser tab, bookmark and home-screen icons showed the Vite scaffold logo (`public/favicon.svg`
+  was create-vite's template file, unchanged since the initial scaffold). Replaced with an
+  original Aether mark in the app's own palette, generated reproducibly by `npm run icons`:
+  `favicon.svg`, `favicon.ico` (16/32/48), `apple-touch-icon.png`, 192/512 and maskable 512
+  manifest icons, and a new `site.webmanifest`. `/favicon.ico` used to 404.
+- `npm warn Unknown env config "cache-dir"` in Vercel builds. The variable comes from the build
+  environment, not the repository. `vercel.json` unsets it for the install and build commands,
+  and npm's real cache setting is untouched.
+
+### Security
+
+- `npm audit`: 19 → 0 vulnerabilities (1 critical, 6 high, 12 moderate before). All fixes are
+  semver-compatible: `npm audit fix` without `--force`, plus Vitest 4.1.10 → 4.1.12. The one
+  production-tree advisory (`cross-spawn`, via `@react-three/drei` → `cross-env`) is in a Node
+  CLI helper that is never bundled. All the others were build, lint and test tooling. The
+  runtime libraries (three, React Three Fiber, drei, postprocessing, React, MediaPipe) are
+  unchanged.
+
+### Changed
+
+- Dev tooling within existing majors: Vite 8.4, ESLint 10.16, typescript-eslint 8.74, Vitest
+  4.1.12. typescript-eslint 8.74's new `no-unsafe-class-instance-assignment` rule is disabled
+  only for test files, where `@react-three/test-renderer` instances are cast to their real
+  Three.js classes.
+
 ## [1.0.0] - 2026-12-07
 
 First release: three simulations (Particle Playground, Atlas, Flock) behind the Studio launcher.

@@ -156,6 +156,7 @@ and `storage.googleapis.com`), with the WASM pinned to the installed package ver
 | `npm run lint`            | ESLint with type-checked rules                                                  |
 | `npm run typecheck`       | `tsc -b` across the project                                                     |
 | `npm run format:check`    | Prettier check (`npm run format` to fix)                                        |
+| `npm run icons`           | Regenerate the favicon and app icons in `public/` from one SVG definition       |
 
 `npm run smoke` (`scripts/smoke/run.mjs`) builds the app, serves it with `vite preview`, and
 drives a real Chromium through the Studio, all three simulations, keyboard and on-screen
@@ -193,6 +194,10 @@ Aether builds to static files and deploys to any static host that serves HTTPS. 
    `npx vercel login` and then `npx vercel --prod` from the repository root).
 2. Keep the detected settings. No environment variables are needed.
 3. Every push to `main` then deploys to production, and pull requests get preview URLs.
+
+`vercel.json` also unsets `npm_config_cache_dir`, an environment variable Vercel's build image
+exports that npm 11 doesn't recognise (`npm warn Unknown env config "cache-dir"`). Vercel's own
+dependency caching is unaffected.
 
 ### Other static hosts
 
