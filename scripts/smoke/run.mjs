@@ -439,10 +439,15 @@ async function main() {
     const denied = await deniedContext.newPage()
     await denied.goto(`${baseUrl}/?simulation=galaxy`)
     await denied.getByText(/Camera unavailable/).waitFor({ timeout: 15000 })
-    check(
-      'Errors: denied camera keeps simulation running with a clear notice',
-      /particles: [1-9]/.test(await denied.evaluate(() => document.body.innerText)),
-    )
+    // The notice can appear before the overlay's first poll reports the
+    // star count on a slow runner, so wait for the count rather than read it.
+    const stillRunning = await denied
+      .waitForFunction(() => /particles: [1-9]/.test(document.body.innerText), null, {
+        timeout: 30000,
+      })
+      .then(() => true)
+      .catch(() => false)
+    check('Errors: denied camera keeps simulation running with a clear notice', stillRunning)
     await shot(denied, 'galaxy-camera-denied')
     await deniedContext.close()
 
